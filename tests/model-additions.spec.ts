@@ -249,7 +249,7 @@ describe("cablage dans les fournisseurs OAuth", () => {
 	it("restaure la table apres chaque test", () => {
 		const codex = MODEL_ADDITIONS[CODEX] ?? [];
 		const claude = MODEL_ADDITIONS[MODEL_ADDITION_PROVIDERS.claude] ?? [];
-		expect(codex.map((entry) => entry.id)).toEqual(["gpt-6.1-sol"]);
+		expect(codex.map((entry) => entry.id)).toEqual(["gpt-6.1-terra", "gpt-6.1-sol"]);
 		expect(claude.map((entry) => entry.id)).toEqual(["claude-sonnet-5-5", "claude-haiku-5-5"]);
 	});
 });
@@ -260,6 +260,42 @@ describe("cablage dans les fournisseurs OAuth", () => {
  * echouent et signalent qu'une entree est devenue orpheline.
  */
 describe("entrees livrees", () => {
+	it("gpt-6.1-terra expose les limites, tarifs et efforts publies", () => {
+		const models = CODEX_OAUTH_PROVIDER.providerFactory().getModels();
+		const added = models.find((model) => model.id === "gpt-6.1-terra");
+		const base = models.find((model) => model.id === "gpt-5.6-terra");
+
+		expect(base).toBeDefined();
+		expect(added).toMatchObject({
+			name: "GPT-6.1 Terra",
+			api: "openai-codex-responses",
+			provider: MODEL_ADDITION_PROVIDERS.codex,
+			input: ["text", "image"],
+			reasoning: true,
+			contextWindow: 1_050_000,
+			maxTokens: 128_000,
+			cost: {
+				input: 1,
+				output: 5,
+				cacheRead: 0.05,
+				cacheWrite: 1.25,
+				tiers: [{ inputTokensAbove: 272_000, input: 2, output: 7.5, cacheRead: 0.1, cacheWrite: 2.5 }],
+			},
+			thinkingLevelMap: {
+				off: "none",
+				minimal: "low",
+				low: "low",
+				medium: "medium",
+				high: "high",
+				xhigh: "xhigh",
+				max: "max",
+			},
+		});
+		expect(added?.baseUrl).toBe(base?.baseUrl);
+		expect(added?.compat).toEqual(base?.compat);
+		expect(added?.inputLimits).toEqual(base?.inputLimits);
+	});
+
 	it("gpt-6.1-sol herite de gpt-6-sol et survit au catalogue reel", () => {
 		const models = CODEX_OAUTH_PROVIDER.providerFactory().getModels();
 		const added = models.find((model) => model.id === "gpt-6.1-sol");
