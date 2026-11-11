@@ -6,6 +6,7 @@ All notable changes to `dsh-coding-subscription-oauth` are documented here, foll
 
 ### Added
 
+- Add Claude Fable 5.2 (`claude-fable-5-2`, extending `claude-fable-5-1`) as a reviewed Claude Code model addition: 1M context, 128K output, always-on adaptive thinking with five effort levels, no `temperature`/`top_p`/`top_k`, and published API price estimates (`$8`/`$40` per MTok, `$0.20` cache read, `$10` 5-minute cache write).
 - Add GPT-6.1 Terra (`gpt-6.1-terra`) to the Codex provider with text/image input, 1,050,000-token context, 128K output, reasoning efforts from `none` through `max`, and published API price estimates including long-context rates.
 
 - Verify against DeepSeek Harness `0.2.0-rc.2`: the exact BOM now pins `@deepseek-ai/dsh-*@0.2.0-rc.2`, `@deepseek-ai/cordis@4.0.4`, `@deepseek-ai/schemastery@3.18.4`, and `@earendil-works/pi-ai@0.87.1`, so the host compatibility gate accepts the plugin again.

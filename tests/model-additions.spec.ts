@@ -250,7 +250,7 @@ describe("cablage dans les fournisseurs OAuth", () => {
 		const codex = MODEL_ADDITIONS[CODEX] ?? [];
 		const claude = MODEL_ADDITIONS[MODEL_ADDITION_PROVIDERS.claude] ?? [];
 		expect(codex.map((entry) => entry.id)).toEqual(["gpt-6.1-terra", "gpt-6.1-sol"]);
-		expect(claude.map((entry) => entry.id)).toEqual(["claude-sonnet-5-5", "claude-haiku-5-5"]);
+		expect(claude.map((entry) => entry.id)).toEqual(["claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"]);
 	});
 });
 
@@ -339,6 +339,48 @@ describe("entrees livrees", () => {
 		expect(levels?.high).toBe("high");
 		expect(levels?.xhigh).toBe("xhigh");
 		expect(levels?.max).toBe("max");
+	});
+
+	it("claude-fable-5-2 herite de claude-fable-5-1 avec les tarifs et efforts publies", () => {
+		const models = CLAUDE_CODE_OAUTH_PROVIDER.providerFactory().getModels();
+		const added = models.find((model) => model.id === "claude-fable-5-2");
+		const base = models.find((model) => model.id === "claude-fable-5-1");
+
+		expect(base).toBeDefined();
+		expect(added).toMatchObject({
+			name: "Claude Fable 5.2",
+			api: "anthropic-messages",
+			provider: MODEL_ADDITION_PROVIDERS.claude,
+			input: ["text", "image"],
+			reasoning: true,
+			// Valeurs confirmees par la fiche modele officielle.
+			contextWindow: 1_000_000,
+			maxTokens: 128_000,
+			cost: { input: 8, output: 40, cacheRead: 0.2, cacheWrite: 10 },
+			// Cinq efforts ; adaptive thinking impossible a desactiver.
+			thinkingLevelMap: {
+				off: null,
+				minimal: null,
+				low: "low",
+				medium: "medium",
+				high: "high",
+				xhigh: "xhigh",
+				max: "max",
+			},
+			compat: {
+				supportsMidConvoEffort: true,
+				supportsMidConvoSystemMessages: true,
+				supportsMidConvoToolChanges: true,
+				forceAdaptiveThinking: true,
+				supportsTemperature: false,
+				supportsStrictTools: true,
+			},
+		});
+		expect(added?.baseUrl).toBe(base?.baseUrl);
+		expect(added?.inputLimits).toEqual(base?.inputLimits);
+		expect(added?.promptCache).toEqual(base?.promptCache);
+		// Le tarif n'est pas celui de Fable 5.1 : la surcharge a bien pris.
+		expect(added?.cost).not.toEqual(base?.cost);
 	});
 
 	it("aucune entree livree n'est ecartee", () => {
