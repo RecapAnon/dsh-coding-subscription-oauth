@@ -249,7 +249,7 @@ describe("cablage dans les fournisseurs OAuth", () => {
 	it("restaure la table apres chaque test", () => {
 		const codex = MODEL_ADDITIONS[CODEX] ?? [];
 		const claude = MODEL_ADDITIONS[MODEL_ADDITION_PROVIDERS.claude] ?? [];
-		expect(codex.map((entry) => entry.id)).toEqual(["gpt-6.1-terra", "gpt-6.1-sol"]);
+		expect(codex.map((entry) => entry.id)).toEqual(["gpt-6.1-terra", "gpt-6.1-sol", "gpt-6.2-astra", "gpt-6.2-sol"]);
 		expect(claude.map((entry) => entry.id)).toEqual(["claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"]);
 	});
 });
@@ -317,6 +317,66 @@ describe("entrees livrees", () => {
 		expect(levels?.off).toBeNull();
 		expect(levels?.xhigh).toBe("xhigh");
 		expect(levels?.max).toBe("max");
+	});
+
+	it.each([
+		{
+			id: "gpt-6.2-astra",
+			name: "GPT-6.2 Astra",
+			baseId: "gpt-6-astra",
+			cost: {
+				input: 8,
+				output: 40,
+				cacheRead: 0.4,
+				cacheWrite: 10,
+				tiers: [{ inputTokensAbove: 272_000, input: 16, output: 60, cacheRead: 0.8, cacheWrite: 20 }],
+			},
+		},
+		{
+			id: "gpt-6.2-sol",
+			name: "GPT-6.2 Sol",
+			baseId: "gpt-6-sol",
+			cost: {
+				input: 2,
+				output: 10,
+				cacheRead: 0.1,
+				cacheWrite: 2.5,
+				tiers: [{ inputTokensAbove: 272_000, input: 4, output: 15, cacheRead: 0.2, cacheWrite: 5 }],
+			},
+		},
+	])("$id expose les limites, tarifs et efforts publies", ({ id, name, baseId, cost }) => {
+		const models = CODEX_OAUTH_PROVIDER.providerFactory().getModels();
+		const added = models.find((model) => model.id === id);
+		const base = models.find((model) => model.id === baseId);
+
+		expect(base).toBeDefined();
+		expect(added).toMatchObject({
+			name,
+			api: "openai-codex-responses",
+			provider: MODEL_ADDITION_PROVIDERS.codex,
+			input: ["text", "image"],
+			reasoning: true,
+			// Limites API publiees (922 000 max en entree + 128 000 en sortie).
+			contextWindow: 1_050_000,
+			maxTokens: 128_000,
+			cost,
+			// L'API rejette « none » : off ne doit rien envoyer.
+			thinkingLevelMap: {
+				off: null,
+				minimal: "low",
+				low: "low",
+				medium: "medium",
+				high: "high",
+				xhigh: "xhigh",
+				max: "max",
+			},
+		});
+		expect(added?.cost).toEqual(cost);
+		expect(added?.baseUrl).toBe(base?.baseUrl);
+		expect(added?.compat).toEqual(base?.compat);
+		expect(added?.inputLimits).toEqual(base?.inputLimits);
+		// Le tarif n'est pas celui du modele de reference : la surcharge a bien pris.
+		expect(added?.cost).not.toEqual(base?.cost);
 	});
 
 	it("claude-sonnet-5-5 herite de claude-sonnet-5 avec 1M de contexte", () => {
