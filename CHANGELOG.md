@@ -6,6 +6,7 @@ All notable changes to `dsh-coding-subscription-oauth` are documented here, foll
 
 ### Added
 
+- Add GPT-6.3 Astra (`gpt-6.3-astra`, extending `gpt-6-astra`) to the Codex provider with text/image input (the API's audio input is not representable in the catalog), 1,050,000-token context, 128K output, reasoning efforts `low` through `max` (`off` sends no effort), and published API price estimates including long-context rates (`$8`/`$40` per MTok, `$0.40` cache read, `$10` cache write; above 272K input `$16`/`$60`, `$0.80`, `$20`).
 - Add GPT-6.2 Astra (`gpt-6.2-astra`, extending `gpt-6-astra`) and GPT-6.2 Sol (`gpt-6.2-sol`, extending `gpt-6-sol`) to the Codex provider with text/image input, 1,050,000-token context, 128K output, reasoning efforts `low` through `max` (the API rejects `none`, so `off` sends no effort), and published API price estimates including long-context rates (Astra `$8`/`$40` per MTok, `$0.40` cache read, `$10` cache write; Sol `$2`/`$10`, `$0.10`, `$2.50`).
 - Add Claude Fable 5.2 (`claude-fable-5-2`, extending `claude-fable-5-1`) as a reviewed Claude Code model addition: 1M context, 128K output, always-on adaptive thinking with five effort levels, no `temperature`/`top_p`/`top_k`, and published API price estimates (`$8`/`$40` per MTok, `$0.20` cache read, `$10` 5-minute cache write).
 - Add GPT-6.1 Terra (`gpt-6.1-terra`) to the Codex provider with text/image input, 1,050,000-token context, 128K output, reasoning efforts from `none` through `max`, and published API price estimates including long-context rates.

@@ -249,7 +249,13 @@ describe("cablage dans les fournisseurs OAuth", () => {
 	it("restaure la table apres chaque test", () => {
 		const codex = MODEL_ADDITIONS[CODEX] ?? [];
 		const claude = MODEL_ADDITIONS[MODEL_ADDITION_PROVIDERS.claude] ?? [];
-		expect(codex.map((entry) => entry.id)).toEqual(["gpt-6.1-terra", "gpt-6.1-sol", "gpt-6.2-astra", "gpt-6.2-sol"]);
+		expect(codex.map((entry) => entry.id)).toEqual([
+			"gpt-6.1-terra",
+			"gpt-6.1-sol",
+			"gpt-6.2-astra",
+			"gpt-6.2-sol",
+			"gpt-6.3-astra",
+		]);
 		expect(claude.map((entry) => entry.id)).toEqual(["claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"]);
 	});
 });
@@ -342,6 +348,18 @@ describe("entrees livrees", () => {
 				cacheRead: 0.1,
 				cacheWrite: 2.5,
 				tiers: [{ inputTokensAbove: 272_000, input: 4, output: 15, cacheRead: 0.2, cacheWrite: 5 }],
+			},
+		},
+		{
+			id: "gpt-6.3-astra",
+			name: "GPT-6.3 Astra",
+			baseId: "gpt-6-astra",
+			cost: {
+				input: 8,
+				output: 40,
+				cacheRead: 0.4,
+				cacheWrite: 10,
+				tiers: [{ inputTokensAbove: 272_000, input: 16, output: 60, cacheRead: 0.8, cacheWrite: 20 }],
 			},
 		},
 	])("$id expose les limites, tarifs et efforts publies", ({ id, name, baseId, cost }) => {
