@@ -6,7 +6,6 @@
  * @module dsh-coding-subscription-oauth/capability-runtime
  */
 
-import { LlmError } from "@deepseek-ai/dsh-llm";
 import type { ToolDefinition } from "@deepseek-ai/dsh-tools";
 import {
 	type CapabilitySettings,
@@ -19,6 +18,7 @@ import type { CodexSearchRequest } from "./codex-search.ts";
 import { GROK_IMAGINE_IMAGE_TOOL, GROK_IMAGINE_VIDEO_STATUS_TOOL, GROK_IMAGINE_VIDEO_TOOL } from "./grok-imagine.ts";
 import { CODEX_OAUTH_FAST_ROUTE, CODING_OAUTH_ROUTES } from "./ids.ts";
 import { KIMI_SEARCH_PROVIDER_ID } from "./kimi-search.ts";
+import { codingOAuthLlmError } from "./llm-error.ts";
 
 export type CapabilityRuntimeListener = (settings: CapabilitySettings) => void | Promise<void>;
 
@@ -136,7 +136,7 @@ export function bindCapabilitySearch(
 		async search(request: CodexSearchRequest, signal?: AbortSignal) {
 			const settings = state.current();
 			if (!settings[flag]) {
-				throw new LlmError(`${label} search is disabled`, "INVALID_ARGS");
+				throw codingOAuthLlmError(`${label} search is disabled`, "INVALID_ARGS");
 			}
 			const requested = request.maxResults ?? settings.searchResults;
 			const maxResults = Math.min(requested, settings.searchResults);

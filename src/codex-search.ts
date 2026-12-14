@@ -14,6 +14,7 @@ import {
 	isRecord,
 	optionalNonEmptyString,
 } from "./codex-http.ts";
+import { codingOAuthLlmError } from "./llm-error.ts";
 
 /** Stable search-provider id. Parent must not write this into `web.searchProvider` by default. */
 export const CODEX_SEARCH_PROVIDER_ID = "codex-oauth-search";
@@ -122,7 +123,7 @@ export function citeableHttpUrl(value: unknown): string | undefined {
 export function assertCodexSearchMaxResults(maxResults: number | undefined): void {
 	if (maxResults === undefined) return;
 	if (!Number.isFinite(maxResults) || maxResults < 1) {
-		throw new LlmError("Codex search maxResults must be a finite number of at least 1", "INVALID_ARGS");
+		throw codingOAuthLlmError("Codex search maxResults must be a finite number of at least 1", "INVALID_ARGS");
 	}
 }
 
@@ -219,12 +220,12 @@ export function createCodexSearchProvider(options: CodexSearchProviderOptions): 
 		async search(request, signal) {
 			const query = request.query.trim();
 			if (query.length === 0) {
-				throw new LlmError("Codex search requires a non-empty query", "INVALID_ARGS");
+				throw codingOAuthLlmError("Codex search requires a non-empty query", "INVALID_ARGS");
 			}
 			assertCodexSearchMaxResults(request.maxResults);
 			const model = resolveModel().trim();
 			if (model.length === 0 || !Number.isInteger(maxOutputTokens) || maxOutputTokens <= 0) {
-				throw new LlmError("Codex search is not configured", "INVALID_ARGS");
+				throw codingOAuthLlmError("Codex search is not configured", "INVALID_ARGS");
 			}
 			const body = buildCodexSearchRequestBody(query, {
 				id: resolveRequestId(),

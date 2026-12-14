@@ -182,7 +182,7 @@ export function ProviderCard({
 	onRetryStatus,
 }: ProviderCardProps) {
 	const [advancedOpen, setAdvancedOpen] = useState(false);
-	const lastConnected = useRef<Extract<ProviderStatus, { status: "signed-in" }>>();
+	const lastConnected = useRef<Extract<ProviderStatus, { status: "signed-in" }> | undefined>(undefined);
 	if (observed.status === "signed-in") lastConnected.current = observed;
 	if (observed.status === "signed-out") lastConnected.current = undefined;
 	const providerStatus = observed.status === "error" && lastConnected.current ? lastConnected.current : observed;

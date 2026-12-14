@@ -119,24 +119,23 @@
       "participant": "coding-subscription-oauth",
       "diagnostics": "standalone",
       "bom": {
-        "@deepseek-ai/cordis": "4.0.4",
-        "@deepseek-ai/dsh-atomic-write": "0.2.0-rc.2",
-        "@deepseek-ai/dsh-attachment": "0.2.0-rc.2",
-        "@deepseek-ai/dsh-client-locale": "0.2.0-rc.2",
-        "@deepseek-ai/dsh-client-ui-settings": "0.2.0-rc.2",
-        "@deepseek-ai/dsh-client-ui-slots": "0.2.0-rc.2",
-        "@deepseek-ai/dsh-client-web": "0.2.0-rc.2",
-        "@deepseek-ai/dsh-credentials": "0.2.0-rc.2",
-        "@deepseek-ai/dsh-home-paths": "0.2.0-rc.2",
-        "@deepseek-ai/dsh-host-webserver": "0.2.0-rc.2",
-        "@deepseek-ai/dsh-invariants": "0.2.0-rc.2",
-        "@deepseek-ai/dsh-llm": "0.2.0-rc.2",
-        "@deepseek-ai/dsh-llm-pi-ai": "0.2.0-rc.2",
-        "@deepseek-ai/dsh-tools": "0.2.0-rc.2",
-        "@deepseek-ai/schemastery": "3.18.4",
-        "@earendil-works/pi-ai": "0.87.1",
-        "react": "18.3.1",
-        "react-dom": "18.3.1"
+        "@deepseek-ai/cordis": "4.2.0",
+        "@deepseek-ai/dsh-atomic-write": "0.3.0-rc.2",
+        "@deepseek-ai/dsh-attachment": "0.3.0-rc.2",
+        "@deepseek-ai/dsh-client-locale": "0.3.0-rc.2",
+        "@deepseek-ai/dsh-client-ui-settings": "0.3.0-rc.2",
+        "@deepseek-ai/dsh-client-ui-slots": "0.3.0-rc.2",
+        "@deepseek-ai/dsh-client-web": "0.3.0-rc.2",
+        "@deepseek-ai/dsh-credentials": "0.3.0-rc.2",
+        "@deepseek-ai/dsh-home-paths": "0.3.0-rc.2",
+        "@deepseek-ai/dsh-host-webserver": "0.3.0-rc.2",
+        "@deepseek-ai/dsh-llm": "0.3.0-rc.2",
+        "@deepseek-ai/dsh-llm-pi-ai": "0.3.0-rc.2",
+        "@deepseek-ai/dsh-tools": "0.3.0-rc.2",
+        "@deepseek-ai/schemastery": "3.20.0",
+        "@earendil-works/pi-ai": "1.10.0",
+        "react": "19.3.1",
+        "react-dom": "19.3.1"
       }
     },
     "bundle": {
@@ -155,20 +154,19 @@
     "undici": "7.29.0"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.0.4",
-    "@deepseek-ai/dsh-atomic-write": "^0.2.0-rc.2",
-    "@deepseek-ai/dsh-attachment": "^0.2.0-rc.2",
-    "@deepseek-ai/dsh-credentials": "^0.2.0-rc.2",
-    "@deepseek-ai/dsh-home-paths": "^0.2.0-rc.2",
-    "@deepseek-ai/dsh-host-webserver": "^0.2.0-rc.2",
-    "@deepseek-ai/dsh-invariants": "^0.2.0-rc.2",
-    "@deepseek-ai/dsh-llm": "^0.2.0-rc.2",
-    "@deepseek-ai/dsh-llm-pi-ai": "^0.2.0-rc.2",
-    "@deepseek-ai/dsh-tools": "^0.2.0-rc.2",
-    "@deepseek-ai/schemastery": "^3.18.4",
-    "@earendil-works/pi-ai": "^0.87.1",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "@deepseek-ai/cordis": "^4.2.0",
+    "@deepseek-ai/dsh-atomic-write": "^0.3.0-rc.2",
+    "@deepseek-ai/dsh-attachment": "^0.3.0-rc.2",
+    "@deepseek-ai/dsh-credentials": "^0.3.0-rc.2",
+    "@deepseek-ai/dsh-home-paths": "^0.3.0-rc.2",
+    "@deepseek-ai/dsh-host-webserver": "^0.3.0-rc.2",
+    "@deepseek-ai/dsh-llm": "^0.3.0-rc.2",
+    "@deepseek-ai/dsh-llm-pi-ai": "^0.3.0-rc.2",
+    "@deepseek-ai/dsh-tools": "^0.3.0-rc.2",
+    "@deepseek-ai/schemastery": "^3.20.0",
+    "@earendil-works/pi-ai": "^1.10.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/cordis": {
@@ -183,9 +181,6 @@
     "@deepseek-ai/dsh-host-webserver": {
       "optional": true
     },
-    "@deepseek-ai/dsh-invariants": {
-      "optional": true
-    },
     "@deepseek-ai/dsh-tools": {
       "optional": true
     },
@@ -198,37 +193,36 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.5.8",
-    "@deepseek-ai/cordis": "4.0.4",
-    "@deepseek-ai/dsh-atomic-write": "0.2.0-rc.2",
-    "@deepseek-ai/dsh-attachment": "0.2.0-rc.2",
-    "@deepseek-ai/dsh-client-locale": "0.2.0-rc.2",
-    "@deepseek-ai/dsh-client-ui-settings": "0.2.0-rc.2",
-    "@deepseek-ai/dsh-client-ui-slots": "0.2.0-rc.2",
-    "@deepseek-ai/dsh-client-web": "0.2.0-rc.2",
-    "@deepseek-ai/dsh-credentials": "0.2.0-rc.2",
-    "@deepseek-ai/dsh-home-paths": "0.2.0-rc.2",
-    "@deepseek-ai/dsh-host-webserver": "0.2.0-rc.2",
-    "@deepseek-ai/dsh-invariants": "0.2.0-rc.2",
-    "@deepseek-ai/dsh-llm": "0.2.0-rc.2",
-    "@deepseek-ai/dsh-llm-pi-ai": "0.2.0-rc.2",
-    "@deepseek-ai/dsh-tools": "0.2.0-rc.2",
-    "@deepseek-ai/schemastery": "3.18.4",
-    "@earendil-works/pi-ai": "0.87.1",
+    "@deepseek-ai/cordis": "4.2.0",
+    "@deepseek-ai/dsh-atomic-write": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-attachment": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-client-locale": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-client-ui-settings": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-client-ui-slots": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-client-web": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-credentials": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-home-paths": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-host-webserver": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-llm": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-llm-pi-ai": "0.3.0-rc.2",
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.2",
+    "@deepseek-ai/schemastery": "3.20.0",
+    "@earendil-works/pi-ai": "1.10.0",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^22.20.0",
-    "@types/react": "~18.3.1",
-    "@types/react-dom": "18.3.7",
+    "@types/react": "~19.3.3",
+    "@types/react-dom": "~19.3.0",
     "@vitest/coverage-v8": "4.1.10",
     "esbuild": "^0.28.2",
     "jsdom": "^30.0.1",
-    "react": "18.3.1",
-    "react-dom": "18.3.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "semver": "^7.7.2",
     "typescript": "^6.0.3",
     "undici": "7.29.0",
     "vitest": "^4.1.8"
   },
   "overrides": {
-    "@earendil-works/pi-ai": "0.87.1"
+    "@earendil-works/pi-ai": "1.10.0"
   }
 }

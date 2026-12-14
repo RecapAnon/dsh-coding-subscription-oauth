@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { type CredentialProvider, credentialRef } from "@deepseek-ai/dsh-credentials";
+import type { CapabilitySettingsDocumentEvents } from "./capability-settings.ts";
 import { readJsonRequest } from "./http-json.ts";
 import { knownOpenCodeGoModel } from "./opencode-go-catalog.ts";
 import { classifyOpenCodeGoDirectoryFailure } from "./opencode-go-errors.ts";
@@ -499,11 +500,11 @@ export function createOpenCodeGoConnectionController(options: Options) {
  * `opencode-go`.
  */
 export function installOpenCodeGoCredentialReinject(
-	ctx: { on(event: string, listener: (...args: never[]) => unknown): () => unknown },
+	ctx: CapabilitySettingsDocumentEvents,
 	controller: ReturnType<typeof createOpenCodeGoConnectionController>,
 ): () => void {
 	let busy = false;
-	const release = ctx.on("settings/updated", ((ns: string) => {
+	const release = ctx.on("settings/document-updated", (ns: string) => {
 		if (ns !== "llm-pi-ai" || busy) return;
 		busy = true;
 		void controller
@@ -512,7 +513,7 @@ export function installOpenCodeGoCredentialReinject(
 			.finally(() => {
 				busy = false;
 			});
-	}) as (...args: never[]) => unknown);
+	}) as () => unknown;
 	return () => {
 		release();
 	};

@@ -1,13 +1,8 @@
 /** Narrow adapter around the DSH host API used by the standalone participant. */
 
 import { createRequire } from "node:module";
-import type { Context } from "@deepseek-ai/cordis";
-import {
-	CODING_OAUTH_CORE_ABI,
-	type DshHostCapability,
-	type OwnerAccessMode,
-	resolveCodingOAuthScope,
-} from "dsh-coding-oauth-core";
+import { Context } from "@deepseek-ai/cordis";
+import { CODING_OAUTH_CORE_ABI, type DshHostCapability, type OwnerAccessMode } from "dsh-coding-oauth-core";
 import type {
 	CodingOAuthParticipantDiagnosticSource,
 	DshCompatibility,
@@ -101,6 +96,11 @@ function dshVersion(): string | null {
 	}
 }
 
+function rootScope(context: Context): object {
+	const root = context[Context.root];
+	return root !== null && (typeof root === "object" || typeof root === "function") ? root : context;
+}
+
 export function createDshHostAdapter(context: Context): DshHostAdapter {
 	const candidate = context as unknown as Record<string, unknown>;
 	const diagnostics: DshCompatibilityDiagnostic[] = [];
@@ -136,7 +136,7 @@ export function createDshHostAdapter(context: Context): DshHostAdapter {
 	return Object.freeze({
 		participantId: "coding-subscription-oauth" as const,
 		context,
-		scope: () => resolveCodingOAuthScope(context),
+		scope: () => rootScope(context),
 		ownerRequestPolicy: () => asOwnerRequestPolicy(service(context, "ownerRequestPolicy")),
 		diagnostics: () => frozenDiagnostics,
 		compatibility(options: CompatibilityOptions = {}) {

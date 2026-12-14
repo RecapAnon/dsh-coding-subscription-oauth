@@ -6,7 +6,6 @@
  */
 
 import type { ImageAttachmentRef } from "@deepseek-ai/dsh-attachment";
-import { LlmError } from "@deepseek-ai/dsh-llm";
 import type { ToolDefinition, ToolRunContext } from "@deepseek-ai/dsh-tools";
 import { CAPABILITY_SETTINGS_BOUNDS, type CapabilitySettings } from "./capability-settings.ts";
 import type { CodexAuthSession } from "./codex-http.ts";
@@ -53,6 +52,7 @@ import {
 	parseVideoRequestId,
 	type StartImagineVideoInput,
 } from "./grok-imagine.ts";
+import { codingOAuthLlmError } from "./llm-error.ts";
 import { imagineMediaPath, type MediaArtifactMeta } from "./media-store.ts";
 
 export const CODEX_IMAGE_GENERATE_TOOL = "codex_image_generate";
@@ -200,7 +200,7 @@ const imagineImageItemSchema = {
 };
 
 function disabled(name: string): never {
-	throw new LlmError(`${name} is disabled`, "INVALID_ARGS");
+	throw codingOAuthLlmError(`${name} is disabled`, "INVALID_ARGS");
 }
 
 function imageCountLimit(settings: CapabilitySettings): number {
@@ -215,7 +215,7 @@ function resolveImageCount(n: number | undefined, settings: CapabilitySettings):
 	const limit = imageCountLimit(settings);
 	const value = n ?? limit;
 	if (!Number.isSafeInteger(value) || value < 1 || value > limit) {
-		throw new LlmError(`n cannot exceed the configured imageCount (${String(limit)})`, "INVALID_ARGS");
+		throw codingOAuthLlmError(`n cannot exceed the configured imageCount (${String(limit)})`, "INVALID_ARGS");
 	}
 	return value;
 }
@@ -256,7 +256,7 @@ async function requireEditSession(
 ): Promise<CodexImageSessionContext> {
 	const session = exec.agent?.session;
 	if (session === undefined || typeof session.deriveMessages !== "function") {
-		throw new LlmError("codex_image_edit requires an active agent session", "INVALID_ARGS");
+		throw codingOAuthLlmError("codex_image_edit requires an active agent session", "INVALID_ARGS");
 	}
 	const route = await routeFromExec(exec, resolve);
 	return {

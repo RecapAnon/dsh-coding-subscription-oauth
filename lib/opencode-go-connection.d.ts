@@ -1,4 +1,5 @@
 import { type CredentialProvider } from "@deepseek-ai/dsh-credentials";
+import type { CapabilitySettingsDocumentEvents } from "./capability-settings.js";
 import type { OpenCodeGoStatus } from "./opencode-go-header.js";
 import { type GoApi } from "./opencode-go-protocol.js";
 import { type ProviderDirectoryModel } from "./provider-auth-catalog.js";
@@ -263,9 +264,7 @@ export declare function createOpenCodeGoConnectionController(options: Options): 
  * plugin provider is updated without `apiKeyEnv`. Does not touch builtin
  * `opencode-go`.
  */
-export declare function installOpenCodeGoCredentialReinject(ctx: {
-    on(event: string, listener: (...args: never[]) => unknown): () => unknown;
-}, controller: ReturnType<typeof createOpenCodeGoConnectionController>): () => void;
+export declare function installOpenCodeGoCredentialReinject(ctx: CapabilitySettingsDocumentEvents, controller: ReturnType<typeof createOpenCodeGoConnectionController>): () => void;
 export declare function registerOpenCodeGoConnectionRoute(ctx: {
     webServer: PluginWebRouteRegistry;
     effect(callback: () => () => void, label?: string): unknown;

@@ -10,6 +10,8 @@
  */
 
 import { LlmError } from "@deepseek-ai/dsh-llm";
+import { codingOAuthLlmError } from "./llm-error.ts";
+
 import { safeMessage } from "./redact.ts";
 
 /** First-party ChatGPT host for every Codex optional-capability request. */
@@ -118,7 +120,7 @@ export function assertCodexBackendUrl(url: string): URL {
 	try {
 		parsed = new URL(url);
 	} catch {
-		throw new LlmError("Codex backend URL is invalid", "INVALID_ARGS");
+		throw codingOAuthLlmError("Codex backend URL is invalid", "INVALID_ARGS");
 	}
 	const port = parsed.port;
 	if (
@@ -128,10 +130,10 @@ export function assertCodexBackendUrl(url: string): URL {
 		parsed.password !== "" ||
 		(port !== "" && port !== "443")
 	) {
-		throw new LlmError("Codex optional capabilities may only call the private ChatGPT backend", "INVALID_ARGS");
+		throw codingOAuthLlmError("Codex optional capabilities may only call the private ChatGPT backend", "INVALID_ARGS");
 	}
 	if (!parsed.pathname.startsWith(CODEX_BACKEND_API_PREFIX)) {
-		throw new LlmError("Codex optional capabilities may only call /backend-api paths", "INVALID_ARGS");
+		throw codingOAuthLlmError("Codex optional capabilities may only call /backend-api paths", "INVALID_ARGS");
 	}
 	return parsed;
 }
@@ -342,7 +344,7 @@ function statusError(status: number, payload: unknown, retryAfterMs?: number): L
 		return new LlmError(`Codex backend failed (HTTP ${String(status)})${suffix}`, "SERVER", { status });
 	}
 	if (status === 400 || status === 404 || status === 409 || status === 422) {
-		return new LlmError(`Codex backend rejected the request (HTTP ${String(status)})${suffix}`, "INVALID_ARGS", {
+		return codingOAuthLlmError(`Codex backend rejected the request (HTTP ${String(status)})${suffix}`, "INVALID_ARGS", {
 			status,
 		});
 	}

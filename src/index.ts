@@ -1,4 +1,4 @@
-import { credentialRef } from "@deepseek-ai/dsh-credentials";
+import { credentialRef, normalizeApiKey } from "@deepseek-ai/dsh-credentials";
 import { gatewayGoPreview } from "./gateway-go-routing.ts";
 /**
  * Optional xAI Grok Build bundle with OAuth, account model catalog,
@@ -11,7 +11,7 @@ import type { Context, Fiber } from "@deepseek-ai/cordis";
 import type { AttachmentStore } from "@deepseek-ai/dsh-attachment";
 import type { CredentialInfo, CredentialProvider, CredentialRef } from "@deepseek-ai/dsh-credentials";
 import type {} from "@deepseek-ai/dsh-host-webserver";
-import { assertUsableApiKey, type RetryPolicyConfig, RetryPolicySchema } from "@deepseek-ai/dsh-llm";
+import { LlmError, type RetryPolicyConfig, RetryPolicySchema } from "@deepseek-ai/dsh-llm";
 import z from "@deepseek-ai/schemastery";
 import type { Credential, OAuthCredential } from "@earendil-works/pi-ai";
 import { acquireCodingOAuthRuntime, CODING_OAUTH_CORE_ABI, type CodingOAuthRuntime } from "dsh-coding-oauth-core";
@@ -442,6 +442,17 @@ async function resolveImagineApiKey(credentials: CredentialProvider, operation: 
 	return assertUsableApiKey(resolved.value, "dsh-coding-subscription-oauth", XAI_API_KEY_CREDENTIAL);
 }
 
+function assertUsableApiKey(raw: string, pkg: string, ref: string): string {
+	const checked = normalizeApiKey(raw);
+	if (checked.ok) return checked.value;
+	throw new LlmError(
+		checked.reason === "empty"
+			? `${pkg}: the API key resolved from ${ref} is blank; set ${ref} to the raw key (the web Models page writes it) or export it in the launching environment`
+			: `${pkg}: the API key resolved from ${ref} contains characters no HTTP header can carry; set ${ref} to the raw key alone (the web Models page writes it)`,
+		"INVALID_CREDENTIAL",
+	);
+}
+
 function unavailableImagineClient(): {
 	generateImage(): Promise<never>;
 	startVideo(): Promise<never>;
@@ -674,7 +685,10 @@ async function applyOwned(ctx: Context, config: Config): Promise<void> {
 			onConfigurationChange: () => opencodeGo.invalidate(),
 		});
 		goCtx.effect(() => {
-			const stopReinject = installOpenCodeGoCredentialReinject(goCtx, goController);
+			const stopReinject = installOpenCodeGoCredentialReinject(
+				goCtx as unknown as CapabilitySettingsDocumentEvents,
+				goController,
+			);
 			return () => {
 				stopReinject();
 				if (gatewayGoServices === services) gatewayGoServices = undefined;

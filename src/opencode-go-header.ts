@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Context } from "@deepseek-ai/cordis";
 import { type GenerateOptions, LlmError, type StreamChunk } from "@deepseek-ai/dsh-llm";
+import { codingOAuthLlmError } from "./llm-error.ts";
 import { parseOpenCodeGoRegionError } from "./opencode-go-errors.ts";
 import { OPENCODE_GO_PROVIDER_ID } from "./opencode-go-ids.ts";
 
@@ -164,7 +165,7 @@ export function installOpenCodeGoHeaderCompatibility(ctx: Context, state: OpenCo
 		const existing = headers.get("x-opencode-session");
 		if (existing !== null && existing !== context.sessionId) {
 			state.conflict(context.call);
-			throw new LlmError(
+			throw codingOAuthLlmError(
 				"The configured OpenCode Go session header conflicts with this conversation. Remove the static session header in Accounts & Models.",
 				"OPENCODE_SESSION_CONFLICT",
 			);
@@ -180,7 +181,7 @@ export function installOpenCodeGoHeaderCompatibility(ctx: Context, state: OpenCo
 					.catch(() => "");
 				const regionMessage = parseOpenCodeGoRegionError(bodyText);
 				if (regionMessage !== undefined) {
-					throw new LlmError(regionMessage, "REGION_OPT_IN_REQUIRED");
+					throw codingOAuthLlmError(regionMessage, "REGION_OPT_IN_REQUIRED");
 				}
 			}
 			return response;
@@ -210,7 +211,7 @@ export function installOpenCodeGoHeaderCompatibility(ctx: Context, state: OpenCo
 				const call = state.begin();
 				if (typeof options.sessionId !== "string" || options.sessionId.length === 0) {
 					state.recordStream("missing-session", call);
-					throw new LlmError(
+					throw codingOAuthLlmError(
 						"OpenCode Go requires the DSH session identity. Return to the conversation and retry.",
 						"MISSING_SESSION",
 					);

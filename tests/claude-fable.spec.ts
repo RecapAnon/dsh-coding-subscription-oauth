@@ -24,9 +24,9 @@ function captureRequest(): { fetchFixture: ReturnType<typeof vi.fn>; payload: ()
  * Claude Fable 5.2 : adaptive thinking toujours actif, cinq efforts, et
  * temperature / top_p / top_k a omettre (400 sinon). Comme Fable 5.1 et
  * Opus 5.5, le modele est en « effort gere » (`supportsMidConvoEffort`) :
- * pi-ai envoie `output_config.effort: "high"` au niveau de la requete et
- * porte l'effort demande dans un message `system` par tour, ce que le guide
- * de migration recommande. Voir
+ * pi-ai 1.x envoie `output_config.effort: "low"` fixe au niveau de la requete
+ * (les organisations peuvent plafonner l'effort) et porte l'effort demande dans
+ * un message `system` par tour, ce que le guide de migration recommande. Voir
  * https://platform.claude.com/docs/en/models/fable-5-2/migration-guide
  */
 describe("Claude Fable 5.2", () => {
@@ -72,7 +72,7 @@ describe("Claude Fable 5.2", () => {
 			expect(body).toMatchObject({
 				model: "claude-fable-5-2",
 				thinking: { type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } },
-				output_config: { effort: "high" },
+				output_config: { effort: "low" },
 			});
 			// L'effort demande voyage dans le dernier message system du tour.
 			expect(body?.messages?.at(-1)).toEqual({ role: "system", content: [], output_config: { effort: reasoning } });
@@ -97,7 +97,7 @@ describe("Claude Fable 5.2", () => {
 		// Ni `thinking: {type: "disabled"}` ni budget_tokens : le modele les refuse.
 		expect(body?.["thinking"]).toMatchObject({ type: "adaptive" });
 		expect(body?.["thinking"]).not.toHaveProperty("budget_tokens");
-		expect(body?.["output_config"]).toEqual({ effort: "high" });
+		expect(body?.["output_config"]).toEqual({ effort: "low" });
 		expect(body?.messages?.at(-1)).toEqual({ role: "system", content: [], output_config: { effort: "high" } });
 		expect(body).not.toHaveProperty("temperature");
 	});

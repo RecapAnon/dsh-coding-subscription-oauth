@@ -1,4 +1,5 @@
 import type { Api, Model, Provider } from "@earendil-works/pi-ai";
+import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
 import { describe, expect, it } from "vitest";
 import {
 	MODEL_ADDITION_PROVIDERS,
@@ -210,9 +211,11 @@ describe("cablage dans les fournisseurs OAuth", () => {
 		withTemporaryAdditions(CODEX, [], () => {
 			const models = CODEX_OAUTH_PROVIDER.providerFactory().getModels();
 			const ids = models.map((model) => model.id);
+			const nativeIds = openaiCodexProvider()
+				.getModels()
+				.map((model) => model.id);
 			expect(ids.length).toBeGreaterThan(0);
-			expect(ids).toContain("gpt-6-sol");
-			expect(ids).not.toContain("gpt-6.1-sol");
+			expect(ids).toEqual(nativeIds);
 		});
 	});
 

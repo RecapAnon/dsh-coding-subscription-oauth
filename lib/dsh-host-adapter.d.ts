@@ -1,5 +1,5 @@
 /** Narrow adapter around the DSH host API used by the standalone participant. */
-import type { Context } from "@deepseek-ai/cordis";
+import { Context } from "@deepseek-ai/cordis";
 import { type OwnerAccessMode } from "dsh-coding-oauth-core";
 import type { CodingOAuthParticipantDiagnosticSource, DshCompatibility, DshCompatibilityDiagnostic } from "./compatibility.js";
 import type { OwnerRequestPolicy } from "./web-origin.js";

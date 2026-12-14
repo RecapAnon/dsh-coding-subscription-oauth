@@ -6,6 +6,7 @@ All notable changes to `dsh-coding-subscription-oauth` are documented here, foll
 
 ### Added
 
+- Verify against DeepSeek Harness `0.3.0-rc.2`: the exact BOM pins `@deepseek-ai/dsh-*@0.3.0-rc.2`, `@deepseek-ai/cordis@4.2.0`, `@deepseek-ai/schemastery@3.20.0`, `@earendil-works/pi-ai@1.10.0`, and React `19.3.1`; DSH peers accept `^0.3.0-rc.2`, and `0.3.0-rc.1` is recorded as an unverified candidate.
 - Add GPT-6.3 Astra (`gpt-6.3-astra`, extending `gpt-6-astra`) to the Codex provider with text/image input (the API's audio input is not representable in the catalog), 1,050,000-token context, 128K output, reasoning efforts `low` through `max` (`off` sends no effort), and published API price estimates including long-context rates (`$8`/`$40` per MTok, `$0.40` cache read, `$10` cache write; above 272K input `$16`/`$60`, `$0.80`, `$20`).
 - Add GPT-6.2 Astra (`gpt-6.2-astra`, extending `gpt-6-astra`) and GPT-6.2 Sol (`gpt-6.2-sol`, extending `gpt-6-sol`) to the Codex provider with text/image input, 1,050,000-token context, 128K output, reasoning efforts `low` through `max` (the API rejects `none`, so `off` sends no effort), and published API price estimates including long-context rates (Astra `$8`/`$40` per MTok, `$0.40` cache read, `$10` cache write; Sol `$2`/`$10`, `$0.10`, `$2.50`).
 - Add Claude Fable 5.2 (`claude-fable-5-2`, extending `claude-fable-5-1`) as a reviewed Claude Code model addition: 1M context, 128K output, always-on adaptive thinking with five effort levels, no `temperature`/`top_p`/`top_k`, and published API price estimates (`$8`/`$40` per MTok, `$0.20` cache read, `$10` 5-minute cache write).
@@ -17,6 +18,12 @@ All notable changes to `dsh-coding-subscription-oauth` are documented here, foll
 
 ### Fixed
 
+- Keep the legacy `./invariant` companion self-contained after DSH 0.3 removed `@deepseek-ai/dsh-invariants`, and remove the retired package from the tested BOM and peers.
+- Preserve plugin-owned `LlmError` codes (`INVALID_ARGS`, `OPENCODE_SESSION_CONFLICT`, `REGION_OPT_IN_REQUIRED`, `MISSING_SESSION`) through `LlmError.fromFailure`, the public path DSH 0.3 introduced when it narrowed the constructor to built-in failure codes.
+- Resolve the shared coding-OAuth root scope through Cordis `Context.root` instead of the removed `context.root` property, and validate Imagine API keys with `dsh-credentials.normalizeApiKey` after DSH 0.3 removed `assertUsableApiKey`.
+- Supply the image-count limits (`maxRequestImages`, `imageOffloadCountQuantum`, `requestImageBudgetCount`) required by `ResolvedPiAiProviderProfile` in `dsh-llm-pi-ai` 0.3.
+- Listen for `settings/document-updated` instead of the removed `settings/updated` event when reinjecting the OpenCode Go credential.
+- Update the React client and test fixtures for React 19.3.1 and pi-ai 1.10.0 (initial `useRef` value, fixed low request-level effort, native Codex catalog).
 - Omit `piProvider` from a resolved pi-ai provider profile instead of passing an explicit `undefined`, which `exactOptionalPropertyTypes` rejects on `dsh-llm-pi-ai` 0.2.0-rc.2.
 - Type replayed gateway tool-call arguments as pi-ai's `JsonObject`, matching the tightened `ToolCall` contract in pi-ai 0.87.
 - Build provider-stream test contexts through `normalizeContext()` and report the attachment request version's exact `bytes`, so the new request-image budget guard sees a real size instead of demanding an offload.

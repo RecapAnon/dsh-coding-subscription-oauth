@@ -1,7 +1,7 @@
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AttachmentId } from "@deepseek-ai/dsh-attachment";
+import { AttachmentId, type ImageRequestTarget } from "@deepseek-ai/dsh-attachment";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCodingOAuthAdapter, createGrokBuildAdapter, preferredGrokBuildModel } from "../src/adapter.ts";
 import {
@@ -366,11 +366,11 @@ describe("createCodingOAuthAdapter model discovery", () => {
 		// dimensions already projected under the route's pixel budget) instead of
 		// the raw `{ maxPixels, maxBytes }` policy, and `RequestImageAttachment`
 		// now carries the exact encoded byte count the route budgets against.
-		const attachmentTargets: Array<{ width: number; height: number; maxBytes: number }> = [];
+		const attachmentTargets: ImageRequestTarget[] = [];
 		const attachments = {
-			readImageRequest: async (_ref: unknown, target: { width: number; height: number; maxBytes: number }) => {
+			readImageRequest: async (_ref: unknown, target: ImageRequestTarget) => {
 				attachmentTargets.push(target);
-				// dsh-llm-pi-ai 0.2.0-rc.2 accounts every retained image occurrence against
+				// dsh-llm-pi-ai 0.3 accounts every retained image occurrence against
 				// profile.maxRequestImageBytes through the request version's exact `bytes`;
 				// a missing value makes the budget check demand an offload.
 				return {
@@ -480,11 +480,11 @@ describe("createCodingOAuthAdapter model discovery", () => {
 		await expect(fast?.options?.onPayload?.({ model: eligibleId }, { id: eligibleId })).resolves.toMatchObject({
 			service_tier: "priority",
 		});
-		// dsh-llm-pi-ai 0.2.0-rc.2 hands the attachment store a projected target
-		// (dimensions + byte cap) instead of the raw `maxPixels` budget.
+		// dsh-llm-pi-ai 0.3 hands the attachment store a projected target
+		// (dimensions + image byte caps) instead of the raw `maxPixels` budget.
 		expect(attachmentTargets).toEqual([
-			{ width: 2048, height: 2048, maxBytes: 1024 * 1024 },
-			{ width: 2048, height: 2048, maxBytes: 1024 * 1024 },
+			{ width: 2000, height: 2000, maxImageBytes: 786_432, imageTargetBytes: 786_432 },
+			{ width: 2000, height: 2000, maxImageBytes: 786_432, imageTargetBytes: 786_432 },
 		]);
 		const replayState = {
 			response: {

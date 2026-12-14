@@ -15,6 +15,7 @@
 import { LlmError } from "@deepseek-ai/dsh-llm";
 import { isRecord } from "./codex-http.ts";
 import type { KimiAuthSession } from "./kimi-usage.ts";
+import { codingOAuthLlmError } from "./llm-error.ts";
 import { safeMessage } from "./redact.ts";
 
 /** Stable search-provider id. Parent must not write this into `web.searchProvider` by default. */
@@ -113,7 +114,7 @@ function sourceOf(value: unknown): KimiSearchSource | undefined {
 export function assertKimiSearchMaxResults(maxResults: number | undefined): void {
 	if (maxResults === undefined) return;
 	if (!Number.isFinite(maxResults) || maxResults < 1) {
-		throw new LlmError("Kimi search maxResults must be a finite number of at least 1", "INVALID_ARGS");
+		throw codingOAuthLlmError("Kimi search maxResults must be a finite number of at least 1", "INVALID_ARGS");
 	}
 }
 
@@ -157,12 +158,12 @@ export function createKimiSearchProvider(options: KimiSearchProviderOptions): Ki
 			}
 			const query = request.query.trim();
 			if (query.length === 0) {
-				throw new LlmError("Kimi search requires a non-empty query", "INVALID_ARGS");
+				throw codingOAuthLlmError("Kimi search requires a non-empty query", "INVALID_ARGS");
 			}
 			assertKimiSearchMaxResults(request.maxResults);
 			const resolution = await options.auth.resolve();
 			if (resolution?.accessToken === undefined || resolution.accessToken.length === 0) {
-				throw new LlmError("Kimi Code subscription is not connected", "INVALID_ARGS");
+				throw codingOAuthLlmError("Kimi Code subscription is not connected", "INVALID_ARGS");
 			}
 			const timeoutSignal = AbortSignal.timeout(timeoutMs);
 			const requestSignal = signal === undefined ? timeoutSignal : AbortSignal.any([signal, timeoutSignal]);

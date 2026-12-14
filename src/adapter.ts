@@ -32,6 +32,9 @@ type PiAiCredentialStore = PiAiAuthInjection["credentials"];
 
 const REQUEST_IMAGE_POLICY = {
 	maxRequestImageBytes: 20 * 1024 * 1024,
+	maxRequestImages: 50,
+	imageOffloadCountQuantum: 10,
+	requestImageBudgetCount: 20,
 	requestImagePixelBudget: 2048 * 2048,
 	requestImageMaxBytes: 1024 * 1024,
 } as const;

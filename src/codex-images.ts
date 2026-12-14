@@ -23,6 +23,7 @@ import {
 	createCodexHttpClient,
 	isRecord,
 } from "./codex-http.ts";
+import { codingOAuthLlmError } from "./llm-error.ts";
 
 export const CODEX_IMAGE_GENERATION_URL = "https://chatgpt.com/backend-api/codex/images/generations";
 export const CODEX_IMAGE_EDIT_URL = "https://chatgpt.com/backend-api/codex/images/edits";
@@ -185,10 +186,10 @@ export function resolveSessionImageRefs(
 	imageIds: readonly string[],
 ): ImageAttachmentRef[] {
 	if (imageIds.length === 0) {
-		throw new LlmError("Codex image edit requires at least one session image id", "INVALID_ARGS");
+		throw codingOAuthLlmError("Codex image edit requires at least one session image id", "INVALID_ARGS");
 	}
 	if (imageIds.length > CODEX_IMAGE_MAX_REFERENCES) {
-		throw new LlmError(
+		throw codingOAuthLlmError(
 			`Codex image edit accepts at most ${String(CODEX_IMAGE_MAX_REFERENCES)} session images`,
 			"INVALID_ARGS",
 		);
@@ -198,15 +199,15 @@ export function resolveSessionImageRefs(
 	const seen = new Set<string>();
 	for (const raw of imageIds) {
 		if (/^https?:\/\//iu.test(raw)) {
-			throw new LlmError("Codex image edit does not accept HTTP(S) image URLs", "INVALID_ARGS");
+			throw codingOAuthLlmError("Codex image edit does not accept HTTP(S) image URLs", "INVALID_ARGS");
 		}
 		const id = normalizeImageId(raw.trim());
 		if (id.length === 0) {
-			throw new LlmError("Codex image edit received an empty image id", "INVALID_ARGS");
+			throw codingOAuthLlmError("Codex image edit received an empty image id", "INVALID_ARGS");
 		}
 		const ref = authorized.get(id);
 		if (ref === undefined) {
-			throw new LlmError(
+			throw codingOAuthLlmError(
 				`Image ${JSON.stringify(raw)} is not a canonical attachment in the current session`,
 				"INVALID_ARGS",
 			);
@@ -287,7 +288,7 @@ function extensionFor(mediaType: ImageMediaType): string {
 function enumValue<const T extends string>(value: T | undefined, allowed: readonly T[], fallback: T, field: string): T {
 	if (value === undefined) return fallback;
 	if (!allowed.includes(value)) {
-		throw new LlmError(`${field} must be one of ${allowed.join(", ")}`, "INVALID_ARGS");
+		throw codingOAuthLlmError(`${field} must be one of ${allowed.join(", ")}`, "INVALID_ARGS");
 	}
 	return value;
 }
@@ -321,17 +322,20 @@ async function prepareRequest(
 	}
 	const prompt = input.prompt.trim();
 	if (prompt.length === 0) {
-		throw new LlmError("Codex image generation requires a non-empty prompt", "INVALID_ARGS");
+		throw codingOAuthLlmError("Codex image generation requires a non-empty prompt", "INVALID_ARGS");
 	}
 	if (prompt.length > CODEX_IMAGE_PROMPT_MAX_LENGTH) {
-		throw new LlmError(
+		throw codingOAuthLlmError(
 			`Codex image prompt must be ${String(CODEX_IMAGE_PROMPT_MAX_LENGTH)} characters or fewer`,
 			"INVALID_ARGS",
 		);
 	}
 	const n = input.n === undefined ? 1 : input.n;
 	if (!Number.isSafeInteger(n) || n < 1 || n > MAX_GENERATED) {
-		throw new LlmError(`Codex image n must be an integer from 1 through ${String(MAX_GENERATED)}`, "INVALID_ARGS");
+		throw codingOAuthLlmError(
+			`Codex image n must be an integer from 1 through ${String(MAX_GENERATED)}`,
+			"INVALID_ARGS",
+		);
 	}
 	const size = enumValue(input.size, CODEX_IMAGE_SIZES, CODEX_IMAGE_AUTO, "size");
 	const quality = enumValue(input.quality, CODEX_IMAGE_QUALITIES, CODEX_IMAGE_AUTO, "quality");
@@ -339,14 +343,14 @@ async function prepareRequest(
 	const references =
 		imageIds === undefined ? [] : resolveSessionImageRefs(() => options.session.deriveMessages(), imageIds);
 	if (references.length > options.attachments.imageLimits.maxImagesPerMessage) {
-		throw new LlmError("Codex image edit exceeds the deployment image-count limit", "INVALID_ARGS");
+		throw codingOAuthLlmError("Codex image edit exceeds the deployment image-count limit", "INVALID_ARGS");
 	}
 	const storedReferences: StoredImageAttachment[] = [];
 	let totalBytes = 0;
 	for (const ref of references) {
 		const stored = await options.attachments.readImage(ref, signal);
 		if (totalBytes + stored.data.byteLength > options.attachments.imageLimits.maxMessageImageBytes) {
-			throw new LlmError("Codex image edit exceeds the deployment total image-byte limit", "INVALID_ARGS");
+			throw codingOAuthLlmError("Codex image edit exceeds the deployment total image-byte limit", "INVALID_ARGS");
 		}
 		totalBytes += stored.data.byteLength;
 		storedReferences.push(stored);
