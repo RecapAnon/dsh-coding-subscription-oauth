@@ -1,5 +1,10 @@
+import { Context } from "@deepseek-ai/cordis";
 import { expect, it, vi } from "vitest";
-import { AccountEntryCoordinator, type AccountEntryRole } from "../src/client/account-entry-owner.ts";
+import {
+	AccountEntryCoordinator,
+	type AccountEntryRole,
+	registerAccountEntry,
+} from "../src/client/account-entry-owner.ts";
 
 it("elects one ready entry regardless of load order and restores standalone when Hub exits", async () => {
 	const coordinator = new AccountEntryCoordinator(),
@@ -66,4 +71,38 @@ it("uses an authoritative server owner change instead of a boot-list guess", asy
 	expect(subMount).toHaveBeenCalled();
 	sub();
 	hub();
+});
+it("shares the account entry through the Cordis root symbol without reading ctx.root", () => {
+	const root = {};
+	const context = () =>
+		new Proxy(
+			{ [Context.root]: root },
+			{
+				get(target, property, receiver) {
+					if (property === "root") throw new Error('cannot get property "root" without inject');
+					return Reflect.get(target, property, receiver);
+				},
+			},
+		);
+	const visible: AccountEntryRole[] = [];
+	const participant = (role: AccountEntryRole) => ({
+		role,
+		readOwner: async (): Promise<AccountEntryRole> => "hub",
+		mount: () => {
+			visible.push(role);
+			return () => {
+				const index = visible.lastIndexOf(role);
+				if (index >= 0) visible.splice(index, 1);
+			};
+		},
+	});
+
+	const releaseStandalone = registerAccountEntry(context(), participant("standalone"));
+	expect(visible).toEqual(["standalone"]);
+	const releaseHub = registerAccountEntry(context(), participant("hub"));
+	expect(visible).toEqual(["hub"]);
+	releaseHub();
+	expect(visible).toEqual(["standalone"]);
+	releaseStandalone();
+	expect(visible).toEqual([]);
 });

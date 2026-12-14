@@ -1,3 +1,5 @@
+import { Context } from "@deepseek-ai/cordis";
+
 export type AccountEntryRole = "hub" | "standalone";
 interface Participant {
 	readonly role: AccountEntryRole;
@@ -88,7 +90,11 @@ interface EntryStore {
 }
 
 export function registerAccountEntry(context: object, participant: Participant): () => void {
-	const root = (context as { root?: object }).root ?? context;
+	const rootValue = (context as { [key: symbol]: unknown })[Context.root];
+	const root =
+		rootValue !== null && (typeof rootValue === "object" || typeof rootValue === "function")
+			? (rootValue as object)
+			: context;
 	const global = globalThis as typeof globalThis & { [KEY]?: EntryStore };
 	const store = global[KEY] ?? { roots: new WeakMap() };
 	global[KEY] = store;

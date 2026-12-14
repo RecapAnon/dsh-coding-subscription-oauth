@@ -20,7 +20,7 @@ All notable changes to `dsh-coding-subscription-oauth` are documented here, foll
 
 - Keep the legacy `./invariant` companion self-contained after DSH 0.3 removed `@deepseek-ai/dsh-invariants`, and remove the retired package from the tested BOM and peers.
 - Preserve plugin-owned `LlmError` codes (`INVALID_ARGS`, `OPENCODE_SESSION_CONFLICT`, `REGION_OPT_IN_REQUIRED`, `MISSING_SESSION`) through `LlmError.fromFailure`, the public path DSH 0.3 introduced when it narrowed the constructor to built-in failure codes.
-- Resolve the shared coding-OAuth root scope through Cordis `Context.root` instead of the removed `context.root` property, and validate Imagine API keys with `dsh-credentials.normalizeApiKey` after DSH 0.3 removed `assertUsableApiKey`.
+- Resolve the shared coding-OAuth scope and browser account-entry root through Cordis `Context.root` instead of the removed `context.root` property, and validate Imagine API keys with `dsh-credentials.normalizeApiKey` after DSH 0.3 removed `assertUsableApiKey`.
 - Supply the image-count limits (`maxRequestImages`, `imageOffloadCountQuantum`, `requestImageBudgetCount`) required by `ResolvedPiAiProviderProfile` in `dsh-llm-pi-ai` 0.3.
 - Listen for `settings/document-updated` instead of the removed `settings/updated` event when reinjecting the OpenCode Go credential.
 - Update the React client and test fixtures for React 19.3.1 and pi-ai 1.10.0 (initial `useRef` value, fixed low request-level effort, native Codex catalog).
