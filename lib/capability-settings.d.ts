@@ -11,11 +11,11 @@ import { CAPABILITY_SETTINGS_NAMESPACE } from "./ids.js";
 /** Settings namespace owned by this plugin. */
 export { CAPABILITY_SETTINGS_NAMESPACE } from "./ids.js";
 /** Default-off capability flags. Presence in the user section marks an override. */
-export declare const CAPABILITY_FLAG_KEYS: readonly ["codexSearch", "kimiSearch", "codexImages", "codexImageEdits", "codexImagesAnyModel", "codexUsage", "codexFast", "grokImagineImage", "grokImagineVideo"];
+export declare const CAPABILITY_FLAG_KEYS: readonly ["codexSearch", "kimiSearch", "codexImages", "codexImageEdits", "codexImagesAnyModel", "codexFast", "grokImagineImage", "grokImagineVideo"];
 /** Conservative numeric limits persisted beside the flags. */
 export declare const CAPABILITY_LIMIT_KEYS: readonly ["searchResults", "imageCount", "videoArtifactTtlMs"];
 /** Every key the controller admits into secret-free state. */
-export declare const CAPABILITY_SETTINGS_KEYS: readonly ["codexSearch", "kimiSearch", "codexImages", "codexImageEdits", "codexImagesAnyModel", "codexUsage", "codexFast", "grokImagineImage", "grokImagineVideo", "searchResults", "imageCount", "videoArtifactTtlMs"];
+export declare const CAPABILITY_SETTINGS_KEYS: readonly ["codexSearch", "kimiSearch", "codexImages", "codexImageEdits", "codexImagesAnyModel", "codexFast", "grokImagineImage", "grokImagineVideo", "searchResults", "imageCount", "videoArtifactTtlMs"];
 export type CapabilityFlagKey = (typeof CAPABILITY_FLAG_KEYS)[number];
 export type CapabilityLimitKey = (typeof CAPABILITY_LIMIT_KEYS)[number];
 export type CapabilitySettingsKey = (typeof CAPABILITY_SETTINGS_KEYS)[number];
@@ -28,7 +28,6 @@ export interface CapabilitySettings {
     readonly codexImageEdits: boolean;
     /** Allow non-Codex-route models to use the Codex image generate/edit tools. */
     readonly codexImagesAnyModel: boolean;
-    readonly codexUsage: boolean;
     readonly codexFast: boolean;
     readonly grokImagineImage: boolean;
     readonly grokImagineVideo: boolean;
@@ -56,10 +55,7 @@ export declare const CAPABILITY_SETTINGS_BOUNDS: {
         readonly default: number;
     };
 };
-/**
- * Schema defaults: every flag off except the read-only Codex quota display,
- * every limit at its conservative default.
- */
+/** Schema defaults: every flag off, every limit at its conservative default. */
 export declare const DEFAULT_CAPABILITY_SETTINGS: CapabilitySettings;
 /**
  * Real Schemastery schema registered with the Host settings service. Defaults
@@ -71,7 +67,6 @@ export declare const CapabilitySettingsSchema: Schema<Schemastery.ObjectS<NoInfe
     codexImages: Schema<boolean, boolean, "defined">;
     codexImageEdits: Schema<boolean, boolean, "defined">;
     codexImagesAnyModel: Schema<boolean, boolean, "defined">;
-    codexUsage: Schema<boolean, boolean, "defined">;
     codexFast: Schema<boolean, boolean, "defined">;
     grokImagineImage: Schema<boolean, boolean, "defined">;
     grokImagineVideo: Schema<boolean, boolean, "defined">;
@@ -84,7 +79,6 @@ export declare const CapabilitySettingsSchema: Schema<Schemastery.ObjectS<NoInfe
     codexImages: Schema<boolean, boolean, "defined">;
     codexImageEdits: Schema<boolean, boolean, "defined">;
     codexImagesAnyModel: Schema<boolean, boolean, "defined">;
-    codexUsage: Schema<boolean, boolean, "defined">;
     codexFast: Schema<boolean, boolean, "defined">;
     grokImagineImage: Schema<boolean, boolean, "defined">;
     grokImagineVideo: Schema<boolean, boolean, "defined">;
@@ -99,7 +93,6 @@ export declare const CAPABILITY_SETTINGS_SCHEMA_JSON: Schema<Schemastery.ObjectS
     codexImages: Schema<boolean, boolean, "defined">;
     codexImageEdits: Schema<boolean, boolean, "defined">;
     codexImagesAnyModel: Schema<boolean, boolean, "defined">;
-    codexUsage: Schema<boolean, boolean, "defined">;
     codexFast: Schema<boolean, boolean, "defined">;
     grokImagineImage: Schema<boolean, boolean, "defined">;
     grokImagineVideo: Schema<boolean, boolean, "defined">;
@@ -112,7 +105,6 @@ export declare const CAPABILITY_SETTINGS_SCHEMA_JSON: Schema<Schemastery.ObjectS
     codexImages: Schema<boolean, boolean, "defined">;
     codexImageEdits: Schema<boolean, boolean, "defined">;
     codexImagesAnyModel: Schema<boolean, boolean, "defined">;
-    codexUsage: Schema<boolean, boolean, "defined">;
     codexFast: Schema<boolean, boolean, "defined">;
     grokImagineImage: Schema<boolean, boolean, "defined">;
     grokImagineVideo: Schema<boolean, boolean, "defined">;
@@ -263,8 +255,9 @@ export declare function capabilityLimits(settings: CapabilitySettings): Pick<Cap
 /** Layer schema defaults, then YAML/composition `base`, then the user section. */
 export declare function resolveCapabilitySettings(base?: CapabilitySettingsPatch | undefined, user?: CapabilitySettingsPatch | undefined): CapabilitySettings;
 /**
- * Admit a candidate section: known keys only, flags at their schema defaults, limits clamped,
- * secret-shaped keys dropped. Used for both reads and the structural schema.
+ * Admit a candidate section: known keys only, flags default off, limits clamped,
+ * secret-shaped keys dropped. Used for both reads and the structural schema. A
+ * retired key such as `codexUsage` (quota is now always shown) is ignored.
  */
 export declare function normalizeCapabilitySettings(input?: unknown): CapabilitySettings;
 /**

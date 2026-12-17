@@ -44,7 +44,17 @@ export interface ClaudeRateLimit {
 }
 export interface ClaudeUsage {
     readonly rateLimits: readonly ClaudeRateLimit[];
+    /** Paid extra usage beyond the plan limits; only present while it is turned on. */
+    readonly extraUsage?: ClaudeExtraUsage;
     readonly fetchedAt: number;
+}
+export interface ClaudeExtraUsage {
+    /** Decimal amount spent this period, e.g. `"12.34"`. */
+    readonly used: string;
+    /** Decimal spending cap, when one is set. */
+    readonly limit?: string;
+    readonly currency: string;
+    readonly usedPercent?: number;
 }
 export interface ClaudeAuthSession {
     resolve(): Promise<{

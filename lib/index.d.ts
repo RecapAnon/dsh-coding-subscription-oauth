@@ -78,7 +78,6 @@ export declare const Config: z<Schemastery.ObjectS<NoInfer<{
         codexImages: z<boolean, boolean, "defined">;
         codexImageEdits: z<boolean, boolean, "defined">;
         codexImagesAnyModel: z<boolean, boolean, "defined">;
-        codexUsage: z<boolean, boolean, "defined">;
         codexFast: z<boolean, boolean, "defined">;
         grokImagineImage: z<boolean, boolean, "defined">;
         grokImagineVideo: z<boolean, boolean, "defined">;
@@ -91,7 +90,6 @@ export declare const Config: z<Schemastery.ObjectS<NoInfer<{
         codexImages: z<boolean, boolean, "defined">;
         codexImageEdits: z<boolean, boolean, "defined">;
         codexImagesAnyModel: z<boolean, boolean, "defined">;
-        codexUsage: z<boolean, boolean, "defined">;
         codexFast: z<boolean, boolean, "defined">;
         grokImagineImage: z<boolean, boolean, "defined">;
         grokImagineVideo: z<boolean, boolean, "defined">;
@@ -136,7 +134,6 @@ export declare const Config: z<Schemastery.ObjectS<NoInfer<{
         codexImages: z<boolean, boolean, "defined">;
         codexImageEdits: z<boolean, boolean, "defined">;
         codexImagesAnyModel: z<boolean, boolean, "defined">;
-        codexUsage: z<boolean, boolean, "defined">;
         codexFast: z<boolean, boolean, "defined">;
         grokImagineImage: z<boolean, boolean, "defined">;
         grokImagineVideo: z<boolean, boolean, "defined">;
@@ -149,7 +146,6 @@ export declare const Config: z<Schemastery.ObjectS<NoInfer<{
         codexImages: z<boolean, boolean, "defined">;
         codexImageEdits: z<boolean, boolean, "defined">;
         codexImagesAnyModel: z<boolean, boolean, "defined">;
-        codexUsage: z<boolean, boolean, "defined">;
         codexFast: z<boolean, boolean, "defined">;
         grokImagineImage: z<boolean, boolean, "defined">;
         grokImagineVideo: z<boolean, boolean, "defined">;

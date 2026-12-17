@@ -37,6 +37,22 @@ export declare class OAuthProviderSession {
     /** Refresh host discovery after an account switch/remove without a full logout. */
     notifyCredentialChange(): void;
     storedCredential(): Promise<OAuthCredential | undefined>;
+    /** Token-free list of stored accounts, active first being the caller's choice. */
+    accountIds(): Promise<{
+        id: string;
+        active: boolean;
+    }[]>;
+    /**
+     * Access token of one stored account, refreshed through the provider's own
+     * OAuth refresh when it expires soon. The refresh runs under the credential
+     * file lock and writes back to that account only, so it never changes the
+     * active account and never races the active account's own refresh.
+     */
+    resolveAccountAccessToken(accountId: string): Promise<string | undefined>;
+    /** Backdate one account's expiry so its next resolve refreshes (after an upstream 401). */
+    invalidateAccountAccessToken(accountId: string): Promise<void>;
+    private readonly accountModels;
+    private modelsForAccount;
     logout(): Promise<void>;
     private writeCache;
 }

@@ -1,5 +1,6 @@
 /** Same-origin Web settings routes for Grok Build OAuth. */
 import type { Context } from "@deepseek-ai/cordis";
+import type { ProviderAccountsUsage } from "./account-usage.js";
 import type { CatalogSource } from "./catalog.js";
 import type { DshCompatibility } from "./compatibility.js";
 import { ANTIGRAVITY_ROUTE, type CodingOAuthProviderSlug } from "./ids.js";
@@ -10,6 +11,8 @@ import { type AccountSummary, type LoginPersistOptions } from "./store.js";
 import { type OwnerAccessMode, type OwnerRequestPolicy } from "./web-origin.js";
 export { CLAUDE_USAGE_PATH, CODING_OAUTH_ACCOUNTS_REMOVE_PATH, CODING_OAUTH_ACCOUNTS_RENAME_PATH, CODING_OAUTH_ACCOUNTS_SET_ACTIVE_PATH, CODING_OAUTH_LOGIN_CANCEL_PATH, CODING_OAUTH_LOGIN_CODE_PATH, CODING_OAUTH_LOGIN_PATH, CODING_OAUTH_LOGOUT_PATH, CODING_OAUTH_MODELS_PATH, CODING_OAUTH_STATUS_PATH, CODING_OAUTH_SUBSCRIPTION_USAGE_PATH, GROK_BUILD_AUTH_IMPORT_PATH, GROK_BUILD_AUTH_LOGIN_CANCEL_PATH, GROK_BUILD_AUTH_LOGIN_CODE_PATH, GROK_BUILD_AUTH_LOGIN_PATH, GROK_BUILD_AUTH_LOGOUT_PATH, GROK_BUILD_AUTH_MODELS_PATH, GROK_BUILD_AUTH_STATUS_PATH, KIMI_USAGE_PATH, } from "./ids.js";
 export type GrokBuildLoginMethod = "pkce" | "device";
+/** Quota sources per subscription; a missing source reports `supported: false`. */
+export type SubscriptionUsageSources = Partial<Record<"codex" | "kimi" | "claude", Pick<ProviderAccountsUsage, "readAll" | "readActive">>>;
 export type GrokBuildWebAuthStatus = {
     status: "signed-out";
     grokImportAvailable: boolean;
@@ -172,5 +175,5 @@ export interface CodingOAuthWebStatus {
     };
 }
 /** Register the unified Coding OAuth API plus the compatibility Grok routes. */
-export declare function registerCodingOAuthRoutes(ctx: Context, grokSession: GrokBuildSession, subscriptionSessions: readonly OAuthProviderSession[], ownerRequestPolicy?: OwnerRequestPolicy, compatibility?: (accessMode: OwnerAccessMode) => DshCompatibility, opencodeGoStatus?: () => CodingOAuthWebStatus["opencodeGo"], usageReader?: () => unknown | Promise<unknown>, kimiUsageReader?: () => unknown | Promise<unknown>, claudeUsageReader?: () => unknown | Promise<unknown>): void;
+export declare function registerCodingOAuthRoutes(ctx: Context, grokSession: GrokBuildSession, subscriptionSessions: readonly OAuthProviderSession[], ownerRequestPolicy?: OwnerRequestPolicy, compatibility?: (accessMode: OwnerAccessMode) => DshCompatibility, opencodeGoStatus?: () => CodingOAuthWebStatus["opencodeGo"], usage?: SubscriptionUsageSources): void;
 //# sourceMappingURL=auth-routes.d.ts.map
