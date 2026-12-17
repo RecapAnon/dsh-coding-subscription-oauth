@@ -271,8 +271,8 @@ describe("GET /plugins/dsh-grok-build/capabilities", () => {
 		expect(snapshot.value.codexSearch).toBe(false);
 		expect(snapshot.value.codexImages).toBe(false);
 		expect(snapshot.value.codexImageEdits).toBe(false);
-		// The read-only quota display is the one switch that starts on.
-		expect(snapshot.value.codexUsage).toBe(true);
+		// Quota is always shown; the retired switch is not part of the section.
+		expect(snapshot.value).not.toHaveProperty("codexUsage");
 		expect(snapshot.value.codexFast).toBe(false);
 		expect(snapshot.value.grokImagineImage).toBe(false);
 		expect(snapshot.value.grokImagineVideo).toBe(false);
@@ -449,24 +449,7 @@ describe("same-origin trust checks", () => {
 });
 
 describe("optional capability read surfaces", () => {
-	it("returns 404/disabled when Codex usage is switched off and never calls usage()", async () => {
-		let called = 0;
-		const controller = new FakeController();
-		controller.value = { ...DEFAULT_CAPABILITY_SETTINGS, codexUsage: false };
-		const { routes } = createHarness({
-			controller,
-			usage: () => {
-				called += 1;
-				return { remaining: 9 };
-			},
-		});
-		const response = await invoke(routes.get(CODEX_USAGE_PATH), request("GET"));
-		expect(response.status).toBe(404);
-		expect(response.body).toEqual({ error: "disabled" });
-		expect(called).toBe(0);
-	});
-
-	it("serves Codex usage with the default settings", async () => {
+	it("serves Codex usage without any capability switch", async () => {
 		const { routes } = createHarness({ usage: () => ({ rateLimits: [], fetchedAt: 1 }) });
 		const response = await invoke(routes.get(CODEX_USAGE_PATH), request("GET"));
 		expect(response.status).toBe(200);
@@ -474,10 +457,7 @@ describe("optional capability read surfaces", () => {
 	});
 
 	it("redacts internal 500 diagnostics from optional read surfaces", async () => {
-		const controller = new FakeController();
-		controller.value = { ...DEFAULT_CAPABILITY_SETTINGS, codexUsage: true };
 		const { routes } = createHarness({
-			controller,
 			usage: () => {
 				throw new Error("failed reading /home/private/oauth.json with token secret");
 			},
@@ -487,11 +467,8 @@ describe("optional capability read surfaces", () => {
 		expect(response.body).toEqual({ error: "request failed" });
 	});
 
-	it("delegates usage only when the flag is on and never returns secret values", async () => {
-		const controller = new FakeController();
-		controller.value = { ...DEFAULT_CAPABILITY_SETTINGS, codexUsage: true };
+	it("delegates usage and never returns secret values", async () => {
 		const { routes } = createHarness({
-			controller,
 			usage: () => ({ plan: "plus", remaining: 4, resetAt: 1 }),
 			credentialInfo: () => ({
 				configured: true,

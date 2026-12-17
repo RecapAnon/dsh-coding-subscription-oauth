@@ -151,7 +151,21 @@ class FakeSettingsService implements CapabilitySettingsService {
 }
 
 describe("capability settings schema", () => {
-	it("defaults every flag off except the read-only Codex quota, and every limit to its bound default", () => {
+	it("ignores the retired codexUsage key that older versions saved", () => {
+		// Profiles saved before quota became always-on may still carry the key.
+		expect(normalizeCapabilitySettings({ codexUsage: true, codexSearch: true })).toEqual({
+			...DEFAULT_CAPABILITY_SETTINGS,
+			codexSearch: true,
+		});
+		expect(normalizeCapabilitySettingsPatch({ codexUsage: false })).toEqual({});
+		expect(CapabilitySettingsSchema({ codexUsage: true }) as Record<string, unknown>).toMatchObject({
+			codexSearch: false,
+		});
+		// A stale tab cannot write it back.
+		expect(() => assertCapabilitySettingsPatch({ codexUsage: true })).toThrow("unknown key codexUsage");
+	});
+
+	it("defaults every flag off and every limit to its conservative bound default", () => {
 		expect(normalizeCapabilitySettings(undefined)).toEqual(DEFAULT_CAPABILITY_SETTINGS);
 		expect(normalizeCapabilitySettings({})).toEqual(DEFAULT_CAPABILITY_SETTINGS);
 		expect(capabilityFlags(DEFAULT_CAPABILITY_SETTINGS)).toEqual({
@@ -160,7 +174,6 @@ describe("capability settings schema", () => {
 			codexImages: false,
 			codexImageEdits: false,
 			codexImagesAnyModel: false,
-			codexUsage: true,
 			codexFast: false,
 			grokImagineImage: false,
 			grokImagineVideo: false,
@@ -377,8 +390,8 @@ describe("CapabilitySettingsController with a 0.2.x form provider", () => {
 			volatileSection: () => live,
 		});
 		expect(controller.current()).toEqual({ ...DEFAULT_CAPABILITY_SETTINGS, codexSearch: true, imageCount: 4 });
-		live = { codexUsage: false };
-		expect(controller.current()).toEqual({ ...DEFAULT_CAPABILITY_SETTINGS, codexUsage: false });
+		live = { codexFast: true };
+		expect(controller.current()).toEqual({ ...DEFAULT_CAPABILITY_SETTINGS, codexFast: true });
 	});
 
 	it("writes to the configured entry id even before describe() lists the entry", async () => {

@@ -129,7 +129,6 @@ for (const marker of [
 	"codexSearch",
 	"codexImages",
 	"codexImageEdits",
-	"codexUsage",
 	"codexFast",
 	"grokImagineImage",
 	"grokImagineVideo",

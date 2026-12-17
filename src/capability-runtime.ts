@@ -337,7 +337,6 @@ function sameSettings(left: CapabilitySettings, right: CapabilitySettings): bool
 		left.codexImages === right.codexImages &&
 		left.codexImageEdits === right.codexImageEdits &&
 		left.codexImagesAnyModel === right.codexImagesAnyModel &&
-		left.codexUsage === right.codexUsage &&
 		left.codexFast === right.codexFast &&
 		left.grokImagineImage === right.grokImagineImage &&
 		left.grokImagineVideo === right.grokImagineVideo &&

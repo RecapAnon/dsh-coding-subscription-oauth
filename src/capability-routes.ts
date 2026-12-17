@@ -108,7 +108,7 @@ export function registerCapabilityRoutes(ctx: CapabilityRouteContext, options: C
 				webServer.register({
 					kind: "exact",
 					path: CODEX_USAGE_PATH,
-					handler: (req, res) => handleUsage(req, res, controller, usage, ownerRequestPolicy),
+					handler: (req, res) => handleUsage(req, res, usage, ownerRequestPolicy),
 				});
 			}
 			if (credentialInfo !== undefined) {
@@ -196,7 +196,6 @@ async function handleSearchProvider(
 async function handleUsage(
 	req: IncomingMessage,
 	res: ServerResponse,
-	controller: CapabilityRouteController,
 	usage: () => unknown | Promise<unknown>,
 	ownerRequestPolicy: OwnerRequestPolicy,
 ): Promise<void> {
@@ -209,10 +208,6 @@ async function handleUsage(
 		return;
 	}
 	try {
-		if (controller.current().codexUsage !== true) {
-			json(res, 404, { error: "disabled" });
-			return;
-		}
 		json(res, 200, await usage());
 	} catch (error: unknown) {
 		const status = statusFor(error);

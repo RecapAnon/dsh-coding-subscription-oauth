@@ -20,7 +20,6 @@ export const CAPABILITY_FLAG_KEYS = [
 	"codexImages",
 	"codexImageEdits",
 	"codexImagesAnyModel",
-	"codexUsage",
 	"codexFast",
 	"grokImagineImage",
 	"grokImagineVideo",
@@ -45,7 +44,6 @@ export interface CapabilitySettings {
 	readonly codexImageEdits: boolean;
 	/** Allow non-Codex-route models to use the Codex image generate/edit tools. */
 	readonly codexImagesAnyModel: boolean;
-	readonly codexUsage: boolean;
 	readonly codexFast: boolean;
 	readonly grokImagineImage: boolean;
 	readonly grokImagineVideo: boolean;
@@ -68,17 +66,13 @@ export const CAPABILITY_SETTINGS_BOUNDS = {
 	},
 } as const;
 
-/**
- * Schema defaults: every flag off except the read-only Codex quota display,
- * every limit at its conservative default.
- */
+/** Schema defaults: every flag off, every limit at its conservative default. */
 export const DEFAULT_CAPABILITY_SETTINGS: CapabilitySettings = Object.freeze({
 	codexSearch: false,
 	kimiSearch: false,
 	codexImages: false,
 	codexImageEdits: false,
 	codexImagesAnyModel: false,
-	codexUsage: true,
 	codexFast: false,
 	grokImagineImage: false,
 	grokImagineVideo: false,
@@ -97,7 +91,6 @@ export const CapabilitySettingsSchema = Schema.object({
 	codexImages: Schema.boolean().default(false),
 	codexImageEdits: Schema.boolean().default(false),
 	codexImagesAnyModel: Schema.boolean().default(false),
-	codexUsage: Schema.boolean().default(true),
 	codexFast: Schema.boolean().default(false),
 	grokImagineImage: Schema.boolean().default(false),
 	grokImagineVideo: Schema.boolean().default(false),
@@ -342,7 +335,6 @@ export function capabilityFlags(settings: CapabilitySettings): Pick<CapabilitySe
 		codexImages: settings.codexImages,
 		codexImageEdits: settings.codexImageEdits,
 		codexImagesAnyModel: settings.codexImagesAnyModel,
-		codexUsage: settings.codexUsage,
 		codexFast: settings.codexFast,
 		grokImagineImage: settings.grokImagineImage,
 		grokImagineVideo: settings.grokImagineVideo,
@@ -371,8 +363,9 @@ export function resolveCapabilitySettings(
 }
 
 /**
- * Admit a candidate section: known keys only, flags at their schema defaults, limits clamped,
- * secret-shaped keys dropped. Used for both reads and the structural schema.
+ * Admit a candidate section: known keys only, flags default off, limits clamped,
+ * secret-shaped keys dropped. Used for both reads and the structural schema. A
+ * retired key such as `codexUsage` (quota is now always shown) is ignored.
  */
 export function normalizeCapabilitySettings(input?: unknown): CapabilitySettings {
 	const patch = normalizeCapabilitySettingsPatch(input);
@@ -386,7 +379,6 @@ export function normalizeCapabilitySettings(input?: unknown): CapabilitySettings
 		codexImagesAnyModel: codexImages
 			? (patch.codexImagesAnyModel ?? DEFAULT_CAPABILITY_SETTINGS.codexImagesAnyModel)
 			: false,
-		codexUsage: patch.codexUsage ?? DEFAULT_CAPABILITY_SETTINGS.codexUsage,
 		codexFast: patch.codexFast ?? DEFAULT_CAPABILITY_SETTINGS.codexFast,
 		grokImagineImage: patch.grokImagineImage ?? DEFAULT_CAPABILITY_SETTINGS.grokImagineImage,
 		grokImagineVideo: patch.grokImagineVideo ?? DEFAULT_CAPABILITY_SETTINGS.grokImagineVideo,
@@ -408,7 +400,6 @@ export function normalizeCapabilitySettingsPatch(input?: unknown): CapabilitySet
 		codexImages?: boolean;
 		codexImageEdits?: boolean;
 		codexImagesAnyModel?: boolean;
-		codexUsage?: boolean;
 		codexFast?: boolean;
 		grokImagineImage?: boolean;
 		grokImagineVideo?: boolean;
@@ -422,7 +413,6 @@ export function normalizeCapabilitySettingsPatch(input?: unknown): CapabilitySet
 	assignFlag(patch, "codexImages", flags["codexImages"]);
 	assignFlag(patch, "codexImageEdits", flags["codexImageEdits"]);
 	assignFlag(patch, "codexImagesAnyModel", flags["codexImagesAnyModel"]);
-	assignFlag(patch, "codexUsage", flags["codexUsage"]);
 	assignFlag(patch, "codexFast", flags["codexFast"]);
 	assignFlag(patch, "grokImagineImage", flags["grokImagineImage"]);
 	assignFlag(patch, "grokImagineVideo", flags["grokImagineVideo"]);
