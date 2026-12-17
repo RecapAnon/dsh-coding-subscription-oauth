@@ -7,6 +7,8 @@ import type { Credential, CredentialInfo, CredentialStore, OAuthCredential } fro
 declare const AUTH_FORMAT_VERSION: 2;
 /** Operator-owned account hard cap (Settings + store). Aligned with Hub. */
 export declare const OAUTH_MAX_ACCOUNTS = 8;
+/** Longest operator-chosen account label, counted in Unicode code points after trimming. */
+export declare const OAUTH_ACCOUNT_LABEL_MAX_LENGTH = 64;
 /** How a login or import writes into the multi-account document. */
 export type LoginPersistMode = "add" | "overwrite-active" | "reauthorize";
 export interface LoginPersistOptions {
@@ -42,6 +44,12 @@ export interface AccountSummary {
     accountId?: string;
 }
 export declare function isValidAccountId(value: unknown): value is AccountId;
+/**
+ * Normalize an operator-chosen account label. The label is trimmed; an empty
+ * result clears the label (`undefined`). Control characters are rejected even
+ * at the edges, so a stray newline is never silently dropped.
+ */
+export declare function normalizeAccountLabel(value: unknown): string | undefined;
 /**
  * Prefer provider `credential.accountId` when path-safe; otherwise mint a unique
  * operator id so multiple anonymous logins do not collide on `legacy`.
@@ -118,6 +126,12 @@ export declare class OAuthCredentialFileStore implements CredentialStore {
         credential: OAuthCredential;
         makeActive?: boolean;
     }): Promise<void>;
+    /**
+     * Set or clear the operator label of one stored account under the file lock.
+     * Only the existing optional `label` field changes; credentials, createdAt and
+     * activeAccountId are preserved. Returns the token-free summary.
+     */
+    renameAccount(id: string, label: unknown): Promise<AccountSummary>;
     removeAccount(id: string): Promise<void>;
 }
 /** Legacy-named store retained for existing imports and credential migration. */

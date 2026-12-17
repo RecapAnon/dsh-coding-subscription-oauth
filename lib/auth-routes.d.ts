@@ -1,4 +1,4 @@
-import type { LoginPersistOptions } from "./store.js";
+/** Same-origin Web settings routes for Grok Build OAuth. */
 import type { Context } from "@deepseek-ai/cordis";
 import type { CatalogSource } from "./catalog.js";
 import type { DshCompatibility } from "./compatibility.js";
@@ -6,9 +6,9 @@ import { ANTIGRAVITY_ROUTE, type CodingOAuthProviderSlug } from "./ids.js";
 import type { SubscriptionLoginMethod } from "./oauth-providers.js";
 import type { OAuthProviderSession } from "./oauth-session.js";
 import type { GrokBuildSession } from "./session.js";
-import type { AccountSummary } from "./store.js";
+import { type AccountSummary, type LoginPersistOptions } from "./store.js";
 import { type OwnerAccessMode, type OwnerRequestPolicy } from "./web-origin.js";
-export { CODING_OAUTH_ACCOUNTS_REMOVE_PATH, CODING_OAUTH_ACCOUNTS_SET_ACTIVE_PATH, CODING_OAUTH_LOGIN_CANCEL_PATH, CODING_OAUTH_LOGIN_CODE_PATH, CODING_OAUTH_LOGIN_PATH, CODING_OAUTH_LOGOUT_PATH, CODING_OAUTH_MODELS_PATH, CODING_OAUTH_STATUS_PATH, CODING_OAUTH_SUBSCRIPTION_USAGE_PATH, GROK_BUILD_AUTH_IMPORT_PATH, GROK_BUILD_AUTH_LOGIN_CANCEL_PATH, GROK_BUILD_AUTH_LOGIN_CODE_PATH, GROK_BUILD_AUTH_LOGIN_PATH, GROK_BUILD_AUTH_LOGOUT_PATH, GROK_BUILD_AUTH_MODELS_PATH, GROK_BUILD_AUTH_STATUS_PATH, KIMI_USAGE_PATH, } from "./ids.js";
+export { CODING_OAUTH_ACCOUNTS_REMOVE_PATH, CODING_OAUTH_ACCOUNTS_RENAME_PATH, CODING_OAUTH_ACCOUNTS_SET_ACTIVE_PATH, CODING_OAUTH_LOGIN_CANCEL_PATH, CODING_OAUTH_LOGIN_CODE_PATH, CODING_OAUTH_LOGIN_PATH, CODING_OAUTH_LOGOUT_PATH, CODING_OAUTH_MODELS_PATH, CODING_OAUTH_STATUS_PATH, CODING_OAUTH_SUBSCRIPTION_USAGE_PATH, GROK_BUILD_AUTH_IMPORT_PATH, GROK_BUILD_AUTH_LOGIN_CANCEL_PATH, GROK_BUILD_AUTH_LOGIN_CODE_PATH, GROK_BUILD_AUTH_LOGIN_PATH, GROK_BUILD_AUTH_LOGOUT_PATH, GROK_BUILD_AUTH_MODELS_PATH, GROK_BUILD_AUTH_STATUS_PATH, KIMI_USAGE_PATH, } from "./ids.js";
 export type GrokBuildLoginMethod = "pkce" | "device";
 export type GrokBuildWebAuthStatus = {
     status: "signed-out";
@@ -70,6 +70,8 @@ export declare class GrokBuildWebAuth {
     setActiveAccount(id: string): Promise<void>;
     removeAccount(id: string): Promise<void>;
     signOut(): Promise<void>;
+    /** Label-only change: no credential or default-account change, so no catalog refresh. */
+    renameAccount(id: string, label: string): Promise<AccountSummary>;
     dispose(): Promise<void>;
     private start;
     private runPkce;
@@ -133,6 +135,8 @@ export declare class SubscriptionWebAuth {
     setModels(ids: readonly string[] | undefined): Promise<void>;
     setActiveAccount(id: string): Promise<void>;
     removeAccount(id: string): Promise<void>;
+    /** Label-only change: no credential or default-account change, so no catalog refresh. */
+    renameAccount(id: string, label: string): Promise<AccountSummary>;
     signOut(): Promise<void>;
     dispose(): Promise<void>;
     private baseStatus;
