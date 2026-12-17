@@ -131,7 +131,6 @@ async function shotTab(tabNameEn, tabNameZh, fileBase) {
 }
 
 await shotTab("Accounts", "账户", "settings_accounts");
-await shotTab("Gateway", "网关", "settings_gateway");
 await shotTab("Capabilities", "能力", "settings_capabilities");
 
 // Overview: wider modal framing
@@ -159,7 +158,7 @@ if ((await modal.count()) > 0) {
 console.log(
 	JSON.stringify({
 		outDir,
-		files: ["settings_accounts.png", "settings_gateway.png", "settings_capabilities.png", "settings_overview.png"],
+		files: ["settings_accounts.png", "settings_capabilities.png", "settings_overview.png"],
 	}),
 );
 await browser.close();

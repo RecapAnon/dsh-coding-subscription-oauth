@@ -45,7 +45,7 @@
 ## 4. 安全不变量
 
 - 不得削弱回环 peer、回环 `Host`、同源/请求上下文、JSON 写请求和请求大小限制。
-- Gateway key reveal/rotate **仅限** `accessMode === "loopback"`。
+- 原“Gateway key reveal/rotate **仅限** `accessMode === "loopback"`”一条随本地 API 网关在 `0.9.0` 移除；对应路由已不存在。
 - SQLite、API、日志和导出默认不得包含凭据、prompt/response、cwd 或供应商原始响应。
 
 ## 5. DSH Web 启动与重启

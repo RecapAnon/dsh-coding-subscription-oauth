@@ -18,7 +18,7 @@
 
 ---
 
-> **Actualización:** Siga los pasos versionados en [`INSTALL.md`](INSTALL.md). `0.7.0` mantiene el runtime del dispatcher compartido en `dsh-coding-oauth-core@0.1.2` y `undici@7.29.0`, y restringe reveal/rotate de la clave del Gateway al acceso loopback; no se requiere migración de configuración, credenciales, datos o rutas. Grok Imagine conserva su dispatcher pinned explícito. Las versiones desde `0.6.2` incluyen la corrección estricta de inyección Cordis al inicio y compatibilidad con DSH `0.1.1-rc.2`; conserve los archivos de profile/config/credenciales y reinicie el proceso DSH Web existente solo una vez tras actualizar. Cuando se usan Hub y Subscription juntos, `dsh-coding-oauth-core@0.1.2` con `undici@7.29.0` es su pin de runtime compartido, no un plugin DSH aparte.
+> **Actualización:** Siga los pasos versionados en [`INSTALL.md`](INSTALL.md). `0.9.0` elimina el gateway de API local opt-in; las rutas de modelo nativas de DSH nunca pasaron por él y no cambian, un bloque de configuración `gateway:` antiguo se ignora y `$DSH_HOME/.coding-oauth-gateway.json` deja de usarse y puede borrarse. El runtime del dispatcher compartido sigue fijado en `dsh-coding-oauth-core@0.1.2` y `undici@7.29.0`; no se requiere migración de credenciales, datos o rutas. Grok Imagine conserva su dispatcher pinned explícito. Las versiones desde `0.6.2` incluyen la corrección estricta de inyección Cordis al inicio y compatibilidad con DSH `0.1.1-rc.2`; conserve los archivos de profile/config/credenciales y reinicie el proceso DSH Web existente solo una vez tras actualizar. Cuando se usan Hub y Subscription juntos, `dsh-coding-oauth-core@0.1.2` con `undici@7.29.0` es su pin de runtime compartido, no un plugin DSH aparte.
 
 ---
 
@@ -44,10 +44,9 @@ Empezó como **`dsh-grok-build`** (solo Grok Build). Ahora cubre SuperGrok / Cod
 - ⚙️ **Catálogo dinámico** — el selector lista solo rutas autenticadas, etiquetadas con `(OAuth)`, incluido el `xhigh` de grok-4.6.
 - 🌐 **Consciente de proxy** — solo hace proxy de dominios de suscripción revisados y confiables.
 - 📥 **CLI Pull manual** — la configuración descubre los archivos OAuth oficiales de los CLI Grok/Codex/Kimi/Claude permitidos, en modo solo lectura; extraes una copia unidireccional tras previsualizar y confirmar la sobrescritura.
-- 🗂️ **Configuración en pestañas** — Accounts, Gateway, Capabilities y About; en hosts remotos se prioriza el device code y se reduce el ruido de CLI missing; las tarjetas conectadas permanecen contraídas hasta expandirlas.
+- 🗂️ **Configuración en pestañas** — Accounts, Capabilities y About; en hosts remotos se prioriza el device code y se reduce el ruido de CLI missing; las tarjetas conectadas permanecen contraídas hasta expandirlas.
 - 🎛️ **Capacidades opcionales, desactivadas por defecto** — búsqueda de Codex, uso/cuota, generación/edición de imágenes, Fast y Grok Imagine se aplican en vivo al activarlas. Otro interruptor, también desactivado por defecto, permite que rutas de modelos no Codex usen las herramientas de imagen Codex sin omitir inicio de sesión, sesión ni propiedad de adjuntos.
-- 🔌 **Gateway de API local opt-in** — servidor loopback compatible con OpenAI/Anthropic, desactivado por defecto; para tus propias herramientas, nunca un relé público.
-- **OpenCode Go** — Conecta OpenCode Go en **Cuentas y modelos** para usarlo en DSH sin activar Gateway. Las herramientas externas usan rutas explícitas `opencode-go/<model-id>`, el protocolo correspondiente y un identificador estable de conversación. La clave local y las credenciales del proveedor están separadas. La ausencia del identificador produce un error; revisa la migración antes de cambiar el antiguo modo global.
+- **OpenCode Go** — Conecta OpenCode Go en **Cuentas y modelos** para usarlo en DSH.
 
 ## Problemas de integración que resuelve este plugin
 
@@ -62,7 +61,7 @@ Estas búsquedas y errores de DSH suelen traer a la gente hasta aquí.
 | Modelos sin iniciar sesión aún en el selector | Se listaban todas las rutas registradas | Las rutas sin auth quedan vacías; los nombres autenticados llevan `(OAuth)` |
 | PKCE en un DSH remoto / headless | No se puede volver a `localhost` | Device-code para Grok/Codex/Kimi; Claude acepta la URL de redirect pegada |
 | El proxy deja pasar Grok y tumba Kimi en China | Un `HTTPS_PROXY` global | Proxy solo en la allowlist; Kimi queda **directo** salvo `proxyKimi: true` |
-| OpenCode Go: `MissingSessionID` | Missing stable conversation ID | DSH: use Accounts & Models; external tools: provide `x-opencode-session`. See [migration](docs/repair-candidate.md). |
+| OpenCode Go: `MissingSessionID` | Missing stable conversation ID | Connect Go in Accounts & Models; DSH conversations then send a stable `x-opencode-session`. See [migration](docs/repair-candidate.md). |
 
 ## Proveedores soportados
 
@@ -101,7 +100,6 @@ Luego abre **Settings → Coding OAuth** e inicia sesión en cualquier proveedor
 - [Instalación](#instalación)
 - [Página de configuración](#página-de-configuración)
 - [Capacidades opcionales](#capacidades-opcionales)
-- [Gateway de API local](#gateway-de-api-local)
 - [CLI](#cli)
 - [Kimi en China](#kimi-en-china)
 - [Proxy de red](#proxy-de-red)
@@ -152,15 +150,11 @@ Abre **Settings → Coding OAuth**:
 
 <table>
   <tr>
-    <td align="center" valign="top" width="33%">
+    <td align="center" valign="top" width="50%">
       <a href="media/en/settings_accounts.png"><img src="media/en/settings_accounts.png" alt="Coding OAuth Accounts tab" width="280" /></a><br />
       <sub>Accounts</sub>
     </td>
-    <td align="center" valign="top" width="33%">
-      <a href="media/en/settings_gateway.png"><img src="media/en/settings_gateway.png" alt="Coding OAuth Gateway tab" width="280" /></a><br />
-      <sub>Gateway</sub>
-    </td>
-    <td align="center" valign="top" width="33%">
+    <td align="center" valign="top" width="50%">
       <a href="media/en/settings_capabilities.png"><img src="media/en/settings_capabilities.png" alt="Coding OAuth Capabilities tab" width="280" /></a><br />
       <sub>Capabilities</sub>
     </td>
@@ -175,30 +169,13 @@ Abre **Settings → Coding OAuth**:
 | Claude | PKCE en navegador (un navegador remoto puede pegar la URL completa de redirect localhost) |
 | Antigravity | estado de instalación de `dsh-agy` + comandos CLI locales al perfil |
 
-La página de configuración se divide en cuatro pestañas superiores: **Accounts**, **Gateway**, **Capabilities** y **About**. Las tarjetas de proveedores con sesión iniciada se colapsan en un resumen compacto y se expanden para editar modelos. La vista previa del pull de CLI ocupa todo el ancho, y el estado de Imagine se muestra en la pestaña Capabilities.
+La página de configuración se divide en pestañas superiores: **Accounts**, **Capabilities** y **About**. Las tarjetas de proveedores con sesión iniciada se colapsan en un resumen compacto y se expanden para editar modelos. La vista previa del pull de CLI ocupa todo el ancho, y el estado de Imagine se muestra en la pestaña Capabilities.
 
 El selector solo lista rutas que completaron la autenticación; los proveedores no autenticados devuelven lista vacía. Los nombres de proveedor llevan `(OAuth)` y el catálogo se actualiza vía `llm/adapters-updated` tras iniciar/cerrar sesión.
 
 ## Capacidades opcionales
 
 Los ocho controles `codexSearch`, `codexImages`, `codexImageEdits`, `codexImagesAnyModel`, `codexUsage`, `codexFast`, `grokImagineImage` y `grokImagineVideo` empiezan desactivados y se aplican en vivo, sin reinicio. `codexImagesAnyModel` solo relaja la restricción de ruta del modelo que llama; sigue exigiendo Codex con sesión iniciada, `codexImages` (y el interruptor de ediciones para editar) y conserva la propiedad de adjuntos de la sesión y la autorización de edición. Los límites son `searchResults` (1–20, predeterminado 5), `imageCount` (1–4, predeterminado 1) y `videoArtifactTtlMs` (1 hora–7 días, predeterminado 7 días; la interfaz muestra 1–168 horas). Reducir la retención acorta y limpia los artefactos existentes de inmediato; aumentarla solo afecta a los nuevos.
-
-## Gateway de API local
-
-Desactivado por defecto. Al activarlo, inicia un servidor `node:http` aislado (no es el puerto web de DSH) en `127.0.0.1:18080` y reutiliza las mismas sesiones OAuth autenticadas:
-
-```yaml
-gateway:
-  enabled: false
-  bind: 127.0.0.1
-  port: 18080
-  opencodeGo:
-    enabled: false
-```
-
-Endpoints: `GET /healthz`, `GET /v1/models`, `POST /v1/chat/completions`, `POST /v1/responses`, `POST /v1/messages`. Una clave Bearer se almacena en `$DSH_HOME/.coding-oauth-gateway.json` (`0600`). La configuración puede copiar la URL base de OpenAI (base + `/v1`), la URL base de Anthropic y la clave Bearer actual sin rotarla; la revelación de la clave es solo por loopback y no se persiste en el almacenamiento del navegador. La rotación es una acción destructiva con confirmación. El puerto de escucha puede editarse directamente y guardarse con Apply, o rellenarse con Random (18100–18999); el puerto elegido se persiste en el documento del gateway solo-propietario, y un listener en ejecución se reenlaza. El bind sigue siendo solo por YAML; un bind no loopback requiere una clave. Esto no es un relé remoto.
-
-Conecta OpenCode Go en **Cuentas y modelos** para usarlo en DSH sin activar Gateway. Las herramientas externas usan rutas explícitas `opencode-go/<model-id>`, el protocolo correspondiente y un identificador estable de conversación. La clave local y las credenciales del proveedor están separadas. La ausencia del identificador produce un error; revisa la migración antes de cambiar el antiguo modo global. [Migration / 迁移](docs/repair-candidate.md).
 
 ## CLI
 

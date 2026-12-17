@@ -18,7 +18,7 @@
 
 ---
 
-> **Upgrade / 升级：** Follow the versioned steps in [`INSTALL.md`](INSTALL.md). `0.8.0` adds opt-in OpenCode Go compatibility (sticky `x-opencode-session` on the local gateway). Current main pins the shared dispatcher runtime on `dsh-coding-oauth-core@0.1.2` and `undici@7.29.0`, and restricts gateway key reveal/rotate to loopback access; no configuration, credential, data, or route migration is required. Grok Imagine retains its explicit pinned dispatcher. Releases from `0.6.2` onward include the strict Cordis injection startup fix and DSH `0.1.1-rc.2` support; keep profile/config/credential files and restart one existing DSH Web process only after updating.
+> **Upgrade / 升级：** Follow the versioned steps in [`INSTALL.md`](INSTALL.md). `0.9.0` removes the opt-in local API gateway; the native DSH model routes never used it and are unchanged, an old `gateway:` config block is ignored, and `$DSH_HOME/.coding-oauth-gateway.json` is no longer used and can be deleted. Current main pins the shared dispatcher runtime on `dsh-coding-oauth-core@0.1.2` and `undici@7.29.0`; no credential, data, or route migration is required. Grok Imagine retains its explicit pinned dispatcher. Releases from `0.6.2` onward include the strict Cordis injection startup fix and DSH `0.1.1-rc.2` support; keep profile/config/credential files and restart one existing DSH Web process only after updating.
 
 ---
 
@@ -44,10 +44,9 @@ Published first as **`dsh-grok-build`** when it only covered Grok Build. The cur
 - ⚙️ **Dynamic catalog** — the selector lists only signed-in routes, labelled `(OAuth)`, including grok-4.6 `xhigh`.
 - 🌐 **Proxy-aware** — proxies only reviewed subscription domains; Kimi China stays direct by default.
 - 📥 **Manual CLI Pull** — Settings discovers allowlisted official Grok/Codex/Kimi/Claude CLI OAuth files read-only; you pull a one-way copy after preview and overwrite confirmation.
-- 🗂️ **Tabbed Settings** — Accounts, Gateway, Capabilities, and About; remote hosts prefer device-code sign-in with quieter CLI-missing tips; signed-in cards stay collapsed until expanded.
+- 🗂️ **Tabbed Settings** — Accounts, Capabilities, and About; remote hosts prefer device-code sign-in with quieter CLI-missing tips; signed-in cards stay collapsed until expanded.
 - 🎛️ **Optional capabilities, default off** — Codex search, usage/quota, image generate/edit, Fast, and Grok Imagine apply live when you turn them on. An additional default-off switch lets non-Codex model routes call Codex image tools while preserving Codex sign-in, session, and attachment-ownership checks.
-- 🔌 **Opt-in local API gateway** — default-off loopback OpenAI/Anthropic-compatible server for your own tools, with copyable base URLs and Bearer key; never a public relay.
-- **OpenCode Go** — Connect OpenCode Go in **Accounts & Models** under the isolated provider `coding-opencode-go` (separate from DSH-native `opencode-go`) and use it in DSH without enabling Gateway. External tools use explicitly configured `coding-opencode-go/<model-id>` routes (legacy `opencode-go/<model-id>` still accepted) and the matching protocol, with a stable conversation header. The local gateway key and upstream credential are separate; missing session IDs are rejected. If an older plugin config still lives under `opencode-go`, migrate it from the Accounts card. Review the migration preview before replacing the old global gateway mode.
+- **OpenCode Go** — Connect OpenCode Go in **Accounts & Models** under the isolated provider `coding-opencode-go` (separate from DSH-native `opencode-go`) and use it in DSH. If an older plugin config still lives under `opencode-go`, migrate it from the Accounts card.
 
 ## Problems this plugin solves
 
@@ -64,7 +63,7 @@ These are the searches and DSH errors that usually lead here. If one of them is 
 | Device login on a **remote / headless** DSH | Browser PKCE cannot reach `localhost` | Device-code for Grok, Codex and Kimi; Claude accepts a pasted localhost redirect URL |
 | Proxy works for Grok/Codex but breaks Kimi in China | One global `HTTPS_PROXY` | Allowlisted proxy; Kimi stays **direct** unless `proxyKimi: true`. `auth.kimi.com` ≠ `api.moonshot.cn` |
 | ChatGPT Plus / Claude Pro in DSH without another API bill | Separate OpenAI / Anthropic API keys | Local OAuth on `codex-oauth` / `claude-code-oauth`, coexist with existing `openai` / `kimi-coding` API-key routes |
-| OpenCode Go: `MissingSessionID` | Missing stable conversation ID | DSH: use Accounts & Models; external tools: provide `x-opencode-session`. See [migration](docs/repair-candidate.md). |
+| OpenCode Go: `MissingSessionID` | Missing stable conversation ID | Connect Go in Accounts & Models; DSH conversations then send a stable `x-opencode-session`. See [migration](docs/repair-candidate.md). |
 
 Grok Build device login, live `/v1/models-v2` and Responses streaming are verified on real deployments. Codex / Kimi / Claude reuse `@earendil-works/pi-ai` native OAuth instead of re-implementing vendor flows.
 
@@ -105,7 +104,6 @@ Then open **Settings → Coding OAuth** and sign in to any provider. Done — pi
 - [Install](#install)
 - [Settings page](#settings-page)
 - [Optional capabilities](#optional-capabilities)
-- [Local API gateway](#local-api-gateway)
 - [CLI](#cli)
 - [Kimi in China](#kimi-in-china)
 - [Network proxy](#network-proxy)
@@ -150,7 +148,7 @@ pnpm run smoke:deployed             # real Codex/Kimi tool-calls + second-turn r
 
 ## Settings page
 
-Open **Settings → Coding OAuth**. The page uses segmented tabs — **Accounts**, **Gateway**, **Capabilities**, and **About** — with live status hints, semantic badges, and skeleton loading states. On a remote (non-loopback) host, Accounts prefers device-code sign-in and collapses noisy CLI-missing hints into one tip. Signed-in provider cards collapse to a compact summary; expand one for model search/filter, quota progress bars, or CLI Pull controls. Gateway adds quick-setup snippets (cURL / Python / IDE), and Capabilities uses toggle switches with dependency-aware disabled states plus Imagine status.
+Open **Settings → Coding OAuth**. The page uses segmented tabs — **Accounts**, **Capabilities**, and **About** — with live status hints, semantic badges, and skeleton loading states. On a remote (non-loopback) host, Accounts prefers device-code sign-in and collapses noisy CLI-missing hints into one tip. Signed-in provider cards collapse to a compact summary; expand one for model search/filter, quota progress bars, or CLI Pull controls. Capabilities uses toggle switches with dependency-aware disabled states plus Imagine status.
 
 **Several accounts per provider.** A signed-in provider card always lists its saved accounts (the **Models** button only opens the model picker). Use **Add account** below the list to sign in another account of the same provider (up to 8). The new account is saved next to the existing ones and does not become the default. **Rename** gives an account a name of your choice (up to 64 characters; leave it empty to show the account id again), which helps tell Claude Code accounts apart because Claude does not report an account identity. Requests always use the default account; switch with **Set default**. **Remove** deletes one account, while **Sign out** deletes every saved account of that provider. CLI Pull still replaces the default account rather than adding a new one.
 
@@ -158,15 +156,11 @@ DSH Web remains loopback-only. Remote Settings must travel through an SSH tunnel
 
 <table>
   <tr>
-    <td align="center" valign="top" width="33%">
+    <td align="center" valign="top" width="50%">
       <a href="media/en/settings_accounts.png"><img src="media/en/settings_accounts.png" alt="Coding OAuth Accounts tab" width="280" /></a><br />
       <sub>Accounts</sub>
     </td>
-    <td align="center" valign="top" width="33%">
-      <a href="media/en/settings_gateway.png"><img src="media/en/settings_gateway.png" alt="Coding OAuth Gateway tab" width="280" /></a><br />
-      <sub>Gateway</sub>
-    </td>
-    <td align="center" valign="top" width="33%">
+    <td align="center" valign="top" width="50%">
       <a href="media/en/settings_capabilities.png"><img src="media/en/settings_capabilities.png" alt="Coding OAuth Capabilities tab" width="280" /></a><br />
       <sub>Capabilities</sub>
     </td>
@@ -196,25 +190,6 @@ All eight switches start **off** and apply **live** (no restart): `codexSearch`,
 Codex search, usage, and images are **opt-in** private `chatgpt.com/backend-api` endpoints. Image generation uses the fixed model `gpt-image-2`. Image edit accepts only current-session top-level attachment ids that this session already owns.
 
 Grok Imagine calls official `https://api.x.ai` with `grok-imagine-image-2.0` and `grok-imagine-video-1.5`. It uses a **separate** DSH credential reference `XAI_API_KEY` — never Grok OAuth and never a process-env fallback. Generated outputs are fetched under MIME / size / time / redirect / DNS controls from frozen hosts `imgen.x.ai`, `videogen.x.ai`, and `vidgen.x.ai`, stored privately (256 MiB hard caps for one object and aggregate unique bytes, seven days), and served only on same-origin loopback routes.
-
-## Local API gateway
-
-Default **off**. When enabled it starts an isolated `node:http` server (not the DSH web port) on `127.0.0.1:18080` and reuses the same signed-in OAuth sessions:
-
-```yaml
-gateway:
-  enabled: false
-  bind: 127.0.0.1
-  port: 18080
-  opencodeGo:
-    enabled: false
-```
-
-Endpoints: `GET /healthz`, `GET /v1/models`, `POST /v1/chat/completions`, `POST /v1/responses`, `POST /v1/messages`. A Bearer key is stored at `$DSH_HOME/.coding-oauth-gateway.json` (`0600`).
-
-Connect OpenCode Go in **Accounts & Models** under the isolated provider `coding-opencode-go` (separate from DSH-native `opencode-go`). External tools use `coding-opencode-go/<model-id>` (legacy `opencode-go/<model-id>` still accepted) with a stable conversation header. Migrate older plugin configs from the Accounts card when prompted. [Migration / 迁移](docs/repair-candidate.md).
-
-On the **Gateway** tab, copy the OpenAI base URL (for example, `http://127.0.0.1:18080/v1`), the Anthropic base URL, or the current Bearer key without rotating it. Key reveal is loopback-only and is never persisted to browser storage. Key rotation requires confirmation. Edit the listen port with **Apply** or fill it with **Random** (`18100`–`18999`); the selected port is persisted in the owner-only gateway document, and a running listener rebinds to it. Bind remains YAML-only; a non-loopback bind requires a key. This is not a remote relay.
 
 ## CLI
 

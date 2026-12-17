@@ -18,7 +18,7 @@
 
 ---
 
-> **升级：** 按 [`INSTALL.md`](INSTALL.md) 的版本化步骤操作。`0.8.0` 新增可选 OpenCode Go 兼容（本地网关粘性 `x-opencode-session`）；继续将共享 dispatcher runtime 固定为 `dsh-coding-oauth-core@0.1.2` 与 `undici@7.29.0`，并将 Gateway key 的 reveal/rotate 限制为 loopback 访问；无需迁移配置、凭据、数据或路由。Grok Imagine 保留显式 pinned dispatcher。`0.6.2` 及之后版本已包含严格 Cordis 注入启动修复并正式支持 DSH `0.1.1-rc.2`；保留 profile、配置和凭据文件，更新后再重启一次现有 DSH Web 进程。
+> **升级：** 按 [`INSTALL.md`](INSTALL.md) 的版本化步骤操作。`0.9.0` 移除了可选的本地 API 网关；DSH 原生模型路由从未经过它，不受影响；旧的 `gateway:` 配置块会被忽略，`$DSH_HOME/.coding-oauth-gateway.json` 不再使用，可自行删除。继续将共享 dispatcher runtime 固定为 `dsh-coding-oauth-core@0.1.2` 与 `undici@7.29.0`；无需迁移凭据、数据或路由。Grok Imagine 保留显式 pinned dispatcher。`0.6.2` 及之后版本已包含严格 Cordis 注入启动修复并正式支持 DSH `0.1.1-rc.2`；保留 profile、配置和凭据文件，更新后再重启一次现有 DSH Web 进程。
 
 ---
 
@@ -44,10 +44,9 @@
 - ⚙️ **动态目录** —— 选择器只列出已登录路由并标注 `(OAuth)`，含 grok-4.6 的 `xhigh`。
 - 🌐 **代理感知** —— 只代理审核过的订阅域名；Kimi 中国流量默认直连。
 - 📥 **手动 CLI 拉取** —— 设置页只读发现白名单内的官方 Grok/Codex/Kimi/Claude CLI OAuth 文件；预览并确认覆盖后，单向拉取一份副本。
-- 🗂️ **分栏设置页** —— Accounts、Gateway、Capabilities、About；远程主机优先设备码登录并弱化 CLI 缺失提示；已登录供应商卡片默认收起，展开后再编辑。
+- 🗂️ **分栏设置页** —— Accounts、Capabilities、About；远程主机优先设备码登录并弱化 CLI 缺失提示；已登录供应商卡片默认收起，展开后再编辑。
 - 🎛️ **可选能力默认关闭** —— Codex 搜索、用量/配额、图像生成/编辑、Fast、Grok Imagine 打开后立即生效。另有默认关闭的开关，允许非 Codex 模型路由调用 Codex 图像工具，同时保留 Codex 登录、会话和附件归属检查。
-- 🔌 **可选本地 API 网关** —— 默认关闭的 loopback OpenAI/Anthropic 兼容服务，支持复制 base URL 和 Bearer key，只给你自己的工具用，不是公网中继。
-- **OpenCode Go** — 在**账户与模型**连接独立供应商 `coding-opencode-go`（与 DSH 原生 `opencode-go` 隔离），即可在 DSH 对话而无需开启网关。外部工具使用 `coding-opencode-go/<model-id>`（过渡期仍接受旧前缀 `opencode-go/<model-id>`）与对应协议，并发送稳定会话标识。若仍有旧版插件配置写在 `opencode-go`，请在账户卡片中迁移。
+- **OpenCode Go** — 在**账户与模型**连接独立供应商 `coding-opencode-go`（与 DSH 原生 `opencode-go` 隔离），即可在 DSH 对话。若仍有旧版插件配置写在 `opencode-go`，请在账户卡片中迁移。
 
 ## 本插件解决的接入问题
 
@@ -64,7 +63,7 @@
 | **远程 / 无头** DSH 没法浏览器登录 | PKCE 回不到本机 `localhost` | Grok/Codex/Kimi 走设备码；Claude 可粘贴完整 localhost 回调 URL |
 | 开了代理 Grok 通了、国内 Kimi 挂了 | 全局 `HTTPS_PROXY` 一刀切 | 白名单代理；Kimi 默认**直连**（`proxyKimi: true` 才走代理）。`auth.kimi.com` ≠ `api.moonshot.cn` |
 | 想在 DSH 用 ChatGPT Plus / Claude Pro，又不想再买 API | 另开 OpenAI / Anthropic API-key | `codex-oauth` / `claude-code-oauth` 本地 OAuth，与现有 `openai` / `kimi-coding` API-key 路由共存 |
-| OpenCode Go: `MissingSessionID` | Missing stable conversation ID | DSH: use Accounts & Models; external tools: provide `x-opencode-session`. See [migration](docs/repair-candidate.md). |
+| OpenCode Go: `MissingSessionID` | Missing stable conversation ID | Connect Go in Accounts & Models; DSH conversations then send a stable `x-opencode-session`. See [migration](docs/repair-candidate.md). |
 
 ## 支持的供应商
 
@@ -103,7 +102,6 @@ dsh plugin --profile web add dsh-agy@0.1.2
 - [安装](#安装)
 - [设置页](#设置页)
 - [可选能力](#可选能力)
-- [本地 API 网关](#本地-api-网关)
 - [CLI](#cli)
 - [Kimi 中国说明](#kimi-中国说明)
 - [网络代理](#网络代理)
@@ -148,7 +146,7 @@ pnpm run smoke:deployed             # 真实 Codex/Kimi tool-call + 第二个用
 
 ## 设置页
 
-打开 **设置 → 编码 OAuth**。页面采用分段标签：**Accounts**、**Gateway**、**Capabilities**、**About**，并带有实时状态提示、语义化徽章与骨架屏加载。远程（非 loopback）主机上，Accounts 会优先设备码登录，并把嘈杂的 CLI 缺失提示收成一条；已登录供应商卡片默认折叠，展开后可搜索/筛选模型、查看配额进度条或使用 CLI 拉取；Gateway 提供 cURL / Python / IDE 快速配置片段，Capabilities 使用开关联动（含依赖项置灰）并显示 Imagine 状态。
+打开 **设置 → 编码 OAuth**。页面采用分段标签：**Accounts**、**Capabilities**、**About**，并带有实时状态提示、语义化徽章与骨架屏加载。远程（非 loopback）主机上，Accounts 会优先设备码登录，并把嘈杂的 CLI 缺失提示收成一条；已登录供应商卡片默认折叠，展开后可搜索/筛选模型、查看配额进度条或使用 CLI 拉取；Capabilities 使用开关联动（含依赖项置灰）并显示 Imagine 状态。
 
 **同一供应商的多个账号。** 已登录的供应商卡片始终列出已保存的账号（**模型** 按钮只用于展开模型选择）。使用列表下方的 **添加账号** 登录同一供应商的另一个账号（最多 8 个）。新账号与已有账号并存，不会成为默认账号。**重命名** 可为账号设置自定义名称（最多 64 个字符；留空则重新显示账号 ID），便于区分 Claude Code 账号，因为 Claude 不提供账号身份。请求始终使用默认账号，可通过 **设为默认** 切换。**移除** 只删除一个账号，**退出登录** 会删除该供应商保存的全部账号。CLI 拉取仍会替换默认账号，而不是新增账号。
 
@@ -156,15 +154,11 @@ DSH Web 仍只绑定 loopback。远程 Settings 必须经 SSH 隧道，或经已
 
 <table>
   <tr>
-    <td align="center" valign="top" width="33%">
+    <td align="center" valign="top" width="50%">
       <a href="media/zh-CN/settings_accounts.png"><img src="media/zh-CN/settings_accounts.png" alt="编码 OAuth · Accounts 标签" width="280" /></a><br />
       <sub>Accounts</sub>
     </td>
-    <td align="center" valign="top" width="33%">
-      <a href="media/zh-CN/settings_gateway.png"><img src="media/zh-CN/settings_gateway.png" alt="编码 OAuth · Gateway 标签" width="280" /></a><br />
-      <sub>Gateway</sub>
-    </td>
-    <td align="center" valign="top" width="33%">
+    <td align="center" valign="top" width="50%">
       <a href="media/zh-CN/settings_capabilities.png"><img src="media/zh-CN/settings_capabilities.png" alt="编码 OAuth · Capabilities 标签" width="280" /></a><br />
       <sub>Capabilities</sub>
     </td>
@@ -199,25 +193,6 @@ Codex 搜索、用量和图像是**需显式打开**的私有 `chatgpt.com/backe
 </p>
 
 Grok Imagine 只走官方 `https://api.x.ai`，模型为 `grok-imagine-image-2.0` 与 `grok-imagine-video-1.5`。凭据是独立的 DSH 凭据引用 `XAI_API_KEY`——不用 Grok OAuth，也不回退到进程环境变量。生成结果在 MIME / 大小 / 超时 / 重定向 / DNS 控制下，仅从冻结主机 `imgen.x.ai`、`videogen.x.ai`、`vidgen.x.ai` 下载，存入私有产物库（单件与唯一对象总量均硬限 256 MiB，最长七天），并只通过同源 loopback 路由提供。
-
-## 本地 API 网关
-
-默认**关闭**。启用后会在 `127.0.0.1:18080` 启动独立的 `node:http` 服务（不占用 DSH web 端口），复用已经登录的 OAuth 会话：
-
-```yaml
-gateway:
-  enabled: false
-  bind: 127.0.0.1
-  port: 18080
-  opencodeGo:
-    enabled: false
-```
-
-端点：`GET /healthz`、`GET /v1/models`、`POST /v1/chat/completions`、`POST /v1/responses`、`POST /v1/messages`。Bearer key 保存在 `$DSH_HOME/.coding-oauth-gateway.json`（`0600`）。
-
-在**账户与模型**连接独立供应商 `coding-opencode-go`（与 DSH 原生 `opencode-go` 隔离）。外部工具使用 `coding-opencode-go/<model-id>`（过渡期仍接受 `opencode-go/<model-id>`）。旧版插件配置可在账户卡片一键迁移。 [Migration / 迁移](docs/repair-candidate.md).
-
-在 **Gateway** 标签中，可以复制 OpenAI base URL（例如 `http://127.0.0.1:18080/v1`）、Anthropic base URL，或直接复制当前 Bearer key，不必轮换；密钥显示仅限 loopback，且不会写入浏览器存储；轮换 key 前必须确认。监听端口可直接 **Apply/确定**，也可用 **Random/随机** 填充（`18100`–`18999`）；选定端口会持久化到属主专用的网关文档，运行中的监听器会重新绑定。bind 仍只能写在 YAML 中；非 loopback bind 必须配置 key。这不是远程中继。
 
 ## CLI
 

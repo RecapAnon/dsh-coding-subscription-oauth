@@ -45,6 +45,7 @@ dsh plugin --profile web add dsh-agy@0.1.2
 ## 升级注意事项
 
 - 本版按 DSH `0.3.0-rc.2` 的精确兼容矩阵发布；生产环境应锁定已验证的 BOM，不要用 `*` 或未验证的宽泛 peer range。候选宿主（如 `0.3.0-rc.1`）只记在 `candidates[]`，须经隔离冒烟后再考虑提升。
+- 从 `0.8.5` 升级到 `0.9.0`：**移除了可选的本地 API 网关**（`/v1/*` 兼容端点、`/healthz`、OpenCode Go 网关路由 `coding-opencode-go/<model>` 与 Settings 的 Gateway 标签页）。原因是它转发时会丢失部分请求内容（系统提示、图片、采样参数、工具调用等），输出质量不可靠。DSH 原生模型路由（`grok-build`、`codex-oauth`、`codex-oauth-fast`、`kimi-code-oauth`、`claude-code-oauth`）与“账户与模型”中的 OpenCode Go 连接从不经过网关，不受影响。profile 中旧的 `gateway:` 配置块仍可加载，但会被忽略并记录一条警告，可以自行删掉。`$DSH_HOME/.coding-oauth-gateway.json`（旧网关的 Bearer key、端口、开关和 Go 路由）不再被读取，插件也不会删除它；确认外部工具不再需要后可自行删除。无凭据、数据或原生路由迁移。
 - 宿主 `0.3.0-rc.2` 适配（本 fork）：BOM 提升为 `@deepseek-ai/dsh-*@0.3.0-rc.2`、`@deepseek-ai/cordis@4.2.0`、`@deepseek-ai/schemastery@3.20.0`、`@earendil-works/pi-ai@1.10.0`、`react@19.3.1`。DSH 0.3 移除了 `@deepseek-ai/dsh-invariants` 与 `settings/updated`，自有失败码改经 `LlmError.fromFailure` 保留，宿主根上下文改由 `Context.root` 解析，OpenCode Go 凭据监听改听 `settings/document-updated`。无配置、凭据、数据或路由的破坏性迁移。
 - 宿主 `0.2.0-rc.2` 适配（本 fork）：BOM 提升为 `@deepseek-ai/dsh-*@0.2.0-rc.2`、`@deepseek-ai/cordis@4.0.4`、`@deepseek-ai/schemastery@3.18.4`、`@earendil-works/pi-ai@0.87.1`；Capabilities 改为 DSH 0.2 的 volatile Config 字段（`capabilities`），按 profile 条目 id（`llm-grok-build-oauth`）读写，落盘在该 profile 的 `cordis.patch.yml`。0.2.x 已移除动态 `settings.register()` 命名空间，升级后能力开关仍可写入。无配置、凭据、数据或路由的破坏性迁移。
 - 从 `0.6.0` 升级到 `0.6.2` 后再重启：`0.6.0` 在严格 Cordis 注入检查下可能因读取尚未注入的可选服务而拖垮插件树。这个补丁不迁移或重置 OAuth 凭据、Gateway、模型/适配器 ID 与缓存。
@@ -61,24 +62,9 @@ dsh plugin --profile web add dsh-agy@0.1.2
 - 宿主边界（无需操作者迁移）：客户端 classic-script 不再 inject `@deepseek-ai/dsh-client-runtime`；`ClientContext` 从 `@deepseek-ai/cordis` 解析。这与 Hub 在 `0.1.5-rc.1` 上的适配一致，避免陈旧 inject 诊断。
 - 在同一个 **web profile** 中先保证 `dsh-coding-oauth-core@0.1.2` 可从 npm 解析，再安装 Subscription `0.8.5`（以及需要的 `dsh-hub-oauth-gateway@1.13.4`）。Core 只是共享 npm 依赖，不是单独的 DSH 插件，用户不需要执行 `dsh plugin add dsh-coding-oauth-core`。
 - 共装 Hub 与 Subscription 时，先安装 `dsh-hub-oauth-gateway@1.13.4` 与 Subscription `0.8.5`，完成后只重启一次现有 DSH Web 进程；Hub 提供完整用量中心，Subscription 显示紧凑状态入口。只升级 Subscription 仍可独立工作。
-- 升级会保留既有 Cordis id、OAuth 凭据文件、模型/适配器 ID、Gateway 配置和模型缓存；不要为了“清理旧版本”删除这些文件。若旧包名 `dsh-grok-build` 仍在 profile 中，只移除那条旧插件记录，再安装当前包，避免重复路由。
+- 升级会保留既有 Cordis id、OAuth 凭据文件、模型/适配器 ID 和模型缓存；不要为了“清理旧版本”删除这些文件。若旧包名 `dsh-grok-build` 仍在 profile 中，只移除那条旧插件记录，再安装当前包，避免重复路由。
 - 回滚时恢复上一个插件版本并重启一次，保留凭据和配置；先查看兼容性诊断与失败原因，不要用清空凭据来代替回滚。
-- DSH Web 与本地 Gateway 继续只绑定 loopback。远程 Settings 只能走 SSH 隧道或满足 owner proof、精确 Origin 和 CSRF proof 的 HTTPS 反向代理；升级不会放宽到 `0.0.0.0`。
-
-本地 API 网关默认关闭。需要时在 profile 里打开（只绑 loopback）：
-
-```yaml
-gateway:
-  enabled: true
-  bind: 127.0.0.1
-  port: 18080
-  opencodeGo:
-    enabled: false
-```
-
-或在 Settings → Coding OAuth → Gateway 标签页打开。Bearer key 存在 `$DSH_HOME/.coding-oauth-gateway.json`。不要绑定 `0.0.0.0`。
-
-可选的 **OpenCode Go** 兼容（`gateway.opencodeGo.enabled`，默认关）可在 Gateway 标签页单独打开：开启后 `POST /v1/chat/completions` 会转发到固定的 `https://opencode.ai/zen/go/v1/chat/completions`，并注入粘性 `x-opencode-session`，用于兼容未带 OpenCode 会话粘性的客户端（否则常见 `MissingSessionID`）。会话 id 优先级：`x-deepseek-harness-session-id` → `x-opencode-session` → `x-session-id` → body `session_id` → 生成 UUID。此时请把网关 Bearer key 设为你的 OpenCode API key；无需重启即可切换。
+- DSH Web 继续只绑定 loopback。远程 Settings 只能走 SSH 隧道或满足 owner proof、精确 Origin 和 CSRF proof 的 HTTPS 反向代理；升级不会放宽到 `0.0.0.0`。
 
 ## 安全访问远程 Settings
 
