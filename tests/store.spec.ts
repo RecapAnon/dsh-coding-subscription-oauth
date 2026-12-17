@@ -670,6 +670,15 @@ describe("OAuthCredentialFileStore account labels", () => {
 			expect(() => normalizeAccountLabel(value)).toThrow(/invisible or control characters/u);
 		}
 		expect(normalizeAccountLabel("Équipe 工作 \u{1F600}")).toBe("Équipe 工作 \u{1F600}");
+		// ZWJ (U+200D) joins emoji sequences; ZWNJ (U+200C) is required in Persian and some Indic words.
+		for (const value of [
+			"\u{1F469}\u200D\u{1F4BB}",
+			"\u{1F468}\u200D\u{1F469}\u200D\u{1F467}",
+			"\u{1F3F3}\uFE0F\u200D\u{1F308}",
+			"\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645",
+		]) {
+			expect(normalizeAccountLabel(value)).toBe(value);
+		}
 		for (const value of [undefined, null, 42, ["Work"], { label: "Work" }]) {
 			expect(() => normalizeAccountLabel(value)).toThrow(/must be a string/u);
 		}

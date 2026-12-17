@@ -23,8 +23,11 @@ const MAX_ACCOUNTS = OAUTH_MAX_ACCOUNTS;
 export const OAUTH_ACCOUNT_LABEL_MAX_LENGTH = 64;
 const LEGACY_ACCOUNT_ID = "legacy";
 const ACCOUNT_ID_PATTERN = /^[A-Za-z0-9._:@+-]+$/u;
-/** Control, format (bidi overrides, zero-width), line- and paragraph-separator characters. */
-const INVISIBLE_CHARACTER_PATTERN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+/**
+ * Control, format (bidi overrides, zero-width), line- and paragraph-separator characters. ZWNJ (U+200C) and
+ * ZWJ (U+200D) stay allowed: emoji sequences and Persian/Indic text need them.
+ */
+const INVISIBLE_CHARACTER_PATTERN = /(?![\u200C\u200D])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 const UNCHANGED = Symbol("unchanged");
 
 /** How a login or import writes into the multi-account document. */

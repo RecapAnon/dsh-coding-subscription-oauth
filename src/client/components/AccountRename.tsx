@@ -51,12 +51,19 @@ export function AccountRename({
 		if (pending || disabled) return;
 		setPending(true);
 		setError(undefined);
-		void onSave(draft)
-			.then((failure) => {
-				if (failure === undefined) close();
-				else setError(failure);
-			})
-			.finally(() => setPending(false));
+		void onSave(draft).then(
+			(failure) => {
+				setPending(false);
+				if (failure === undefined) {
+					close();
+					return;
+				}
+				setError(failure);
+				// Save was disabled while pending, which drops focus for keyboard users; return it to the field.
+				input.current?.focus();
+			},
+			() => setPending(false),
+		);
 	};
 
 	if (!open) {

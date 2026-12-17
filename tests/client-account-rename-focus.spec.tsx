@@ -40,12 +40,15 @@ const claudeSignedIn = {
 	activeAccountId: "acct-0000000000000001",
 };
 
-it("returns keyboard focus to the name input after the server rejects a rename", async () => {
+const REJECTION = "label must not contain invisible or control characters";
+
+/** Render the real settings page (real busyProvider flow) and open the rename editor for the Claude account. */
+async function openRenameEditor(): Promise<{ input: HTMLInputElement; rejectRename: () => void }> {
 	vi.stubGlobal(
 		"fetch",
 		vi.fn(async () => new Response("{}", { status: 404 })),
 	);
-	let rejectRename!: (error: Error) => void;
+	let reject: ((error: Error) => void) | undefined;
 	mocks.request.mockImplementation(async (path: string) => {
 		if (path === STATUS_PATH)
 			return {
@@ -61,8 +64,8 @@ it("returns keyboard focus to the name input after the server rejects a rename",
 				opencodeGo: { active: false, lastCall: "no-call", updatedAt: null },
 			};
 		if (path === ACCOUNTS_RENAME_PATH)
-			return new Promise((_resolve, reject) => {
-				rejectRename = reject;
+			return new Promise((_resolve, rejectRequest) => {
+				reject = rejectRequest;
 			});
 		return { sources: [] };
 	});
@@ -82,10 +85,23 @@ it("returns keyboard focus to the name input after the server rejects a rename",
 	);
 	const input = (await screen.findByLabelText(/^Name for account/u)) as HTMLInputElement;
 	await waitFor(() => expect(document.activeElement).toBe(input));
+	return {
+		input,
+		rejectRename: () => {
+			if (reject === undefined) throw new Error("rename request was not sent");
+			reject(new Error(REJECTION));
+		},
+	};
+}
+
+it("returns keyboard focus to the name input after the server rejects a rename", async () => {
+	const { input, rejectRename } = await openRenameEditor();
 	fireEvent.change(input, { target: { value: "Work\u202E" } });
 	fireEvent.keyDown(input, { key: "Enter" });
 
 	await waitFor(() => expect(input.readOnly).toBe(true));
+	// jsdom does not move focus off an element when it becomes disabled, so the activeElement check below cannot
+	// catch a disabled input; this `disabled === false` assertion is the real guard that focus is kept while saving.
 	expect(input.disabled).toBe(false);
 	expect(input.getAttribute("aria-busy")).toBe("true");
 	expect(document.activeElement).toBe(input);
@@ -94,13 +110,33 @@ it("returns keyboard focus to the name input after the server rejects a rename",
 		accountId: "acct-0000000000000001",
 		label: "Work\u202E",
 	});
-	rejectRename(new Error("label must not contain invisible or control characters"));
+	rejectRename();
 
-	const alert = await screen.findByText("label must not contain invisible or control characters");
+	const alert = await screen.findByText(REJECTION);
 	expect(alert.getAttribute("role")).toBe("alert");
 	await waitFor(() => expect(input.readOnly).toBe(false));
 	expect(input.getAttribute("aria-busy")).toBeNull();
 	expect(input.getAttribute("aria-invalid")).toBe("true");
 	await waitFor(() => expect(document.activeElement).toBe(input));
 	expect(input.value).toBe("Work\u202E");
+});
+
+it("moves focus from the Save button back to the name input after a rejected rename", async () => {
+	const { input, rejectRename } = await openRenameEditor();
+	fireEvent.change(input, { target: { value: "Work\u202E" } });
+	const save = [...document.querySelectorAll<HTMLButtonElement>("[data-account-id] button")].find(
+		(button) => button.textContent === en.accountRenameSave,
+	);
+	if (save === undefined) throw new Error("Save button not rendered");
+	save.focus();
+	expect(document.activeElement).toBe(save);
+	fireEvent.click(save);
+
+	await waitFor(() => expect(save.disabled).toBe(true));
+	rejectRename();
+	await screen.findByText(REJECTION);
+	await waitFor(() => expect(save.disabled).toBe(false));
+	// jsdom leaves focus on the Save button even while it is disabled, so focus lands in the input only
+	// because the component moves it there explicitly after the failure.
+	await waitFor(() => expect(document.activeElement).toBe(input));
 });

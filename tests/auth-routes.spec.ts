@@ -463,6 +463,11 @@ describe("Coding OAuth account rename route", () => {
 			/invisible/u,
 		],
 		[
+			"a paragraph separator (U+2029)",
+			{ provider: "claude", accountId: "acct-0000000000000002", label: "a\u2029b" },
+			/invisible/u,
+		],
+		[
 			"65 emoji",
 			{ provider: "claude", accountId: "acct-0000000000000002", label: "\u{1F600}".repeat(65) },
 			/at most 64/u,
@@ -502,6 +507,19 @@ describe("Coding OAuth account rename route", () => {
 		expect(wrongProvider.text).not.toContain(secretAccess);
 		expect((await readFile(claudePath)).equals(before)).toBe(true);
 	});
+
+	for (const [name, label] of [
+		["a ZWJ emoji sequence", "\u{1F469}\u200D\u{1F4BB}"],
+		["a ZWNJ Persian word", "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645"],
+	] as const) {
+		it(`accepts ${name} and stores it unchanged`, async () => {
+			const { rename, claude } = await renameFixture();
+			const result = await call(rename, { provider: "claude", accountId: "acct-0000000000000002", label });
+			expect(result.status).toBe(200);
+			expect(result.json.account).toEqual({ id: "acct-0000000000000002", label, expires: expect.any(Number) });
+			expect(await claude.listAccounts()).toContainEqual(expect.objectContaining({ label }));
+		});
+	}
 
 	it("accepts 64 emoji end to end, counting code points rather than UTF-16 units", async () => {
 		const { rename, claude } = await renameFixture();
