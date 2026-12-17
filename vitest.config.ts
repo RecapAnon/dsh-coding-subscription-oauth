@@ -20,7 +20,7 @@ export default defineConfig({
 			reporter: ["text", "json-summary"],
 			include: ["src/web-origin.ts"],
 			// Advisory floors for security-critical modules (aggregate over include).
-			// Measured green baseline ~78% statements / ~76% branches / ~78% lines.
+			// Measured on web-origin.ts alone (0.9.0): ~92% statements / ~90% branches / ~93% lines.
 			thresholds: {
 				statements: 70,
 				branches: 70,

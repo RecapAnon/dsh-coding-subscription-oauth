@@ -67,7 +67,7 @@ try {
 				host: `127.0.0.1:${WEB_PORT}`,
 				origin: base,
 			},
-			body: "{}",
+			body: JSON.stringify({ provider: "kimi" }),
 		});
 		const deny = await fetch(`${base}${path}`, {
 			method: "POST",
@@ -76,7 +76,7 @@ try {
 				host: "remote.example.com",
 				origin: "https://remote.example.com",
 			},
-			body: "{}",
+			body: JSON.stringify({ provider: "kimi" }),
 		});
 		log(`${path} loopback=${allow.status} remote=${deny.status}`);
 		if (deny.status === 403) sawDeny = true;
