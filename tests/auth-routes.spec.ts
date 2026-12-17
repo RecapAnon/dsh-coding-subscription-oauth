@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 import type { Context } from "@deepseek-ai/cordis";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ProviderUsageShare } from "../src/account-usage.ts";
 import {
 	CLAUDE_USAGE_PATH,
 	CODING_OAUTH_ACCOUNTS_REMOVE_PATH,
@@ -20,6 +21,7 @@ import {
 	type GrokBuildWebAuth,
 	registerCodingOAuthRoutes,
 	registerGrokBuildAuthRoutes,
+	type SubscriptionUsageSources,
 } from "../src/auth-routes.ts";
 import { OAUTH_PROVIDER_DEFINITIONS } from "../src/oauth-providers.ts";
 import { OAuthProviderSession } from "../src/oauth-session.ts";
@@ -594,23 +596,31 @@ describe("Coding OAuth subscription usage routes", () => {
 		fetchedAt: 1,
 	};
 
-	function usageRoutes(readers: {
-		codex?: () => unknown;
-		kimi?: () => unknown;
-		claude?: () => unknown;
-	}): Map<string, RegisteredRoute["handler"]> {
+	/** Quota source double: one active and one inactive account unless told otherwise. */
+	function source(share: Partial<ProviderUsageShare> & { active?: () => Promise<unknown> } = {}) {
+		const accounts = share.accounts ?? [
+			{ id: "acct-0000000000000001", active: true, usage: claudeUsage },
+			{
+				id: "acct-0000000000000002",
+				active: false,
+				error: "Claude Code sign-in for this account could not be refreshed",
+			},
+		];
+		return {
+			readAll: vi.fn(
+				async (): Promise<ProviderUsageShare> => ({
+					supported: share.supported ?? true,
+					...(share.usage === undefined ? { usage: claudeUsage } : { usage: share.usage }),
+					accounts,
+				}),
+			),
+			readActive: vi.fn(share.active ?? (async () => claudeUsage)),
+		};
+	}
+
+	function usageRoutes(usage: SubscriptionUsageSources): Map<string, RegisteredRoute["handler"]> {
 		const { routes, context } = createAuthRouteContext();
-		registerCodingOAuthRoutes(
-			context,
-			unusedSession(),
-			[],
-			undefined,
-			undefined,
-			undefined,
-			readers.codex,
-			readers.kimi,
-			readers.claude,
-		);
+		registerCodingOAuthRoutes(context, unusedSession(), [], undefined, undefined, undefined, usage);
 		return routes;
 	}
 
@@ -624,39 +634,43 @@ describe("Coding OAuth subscription usage routes", () => {
 		return { status: response.status, json: JSON.parse(response.body) as Record<string, unknown> };
 	}
 
-	it("answers Claude quota in the aggregate next to Codex and Kimi", async () => {
+	it("answers every account of every subscription in the aggregate", async () => {
+		const claude = source();
 		const routes = usageRoutes({
-			codex: () => Promise.reject(new Error("Codex is not connected")),
-			kimi: () => undefined,
-			claude: () => Promise.resolve(claudeUsage),
+			codex: { readAll: () => Promise.reject(new Error("store unreadable")), readActive: vi.fn() },
+			claude,
 		});
 		const result = await get(routes.get(CODING_OAUTH_SUBSCRIPTION_USAGE_PATH));
 		expect(result.status).toBe(200);
 		expect(result.json).toEqual({
 			providers: {
-				codex: { supported: false },
-				kimi: { supported: false },
-				claude: { supported: true, usage: claudeUsage },
+				codex: { supported: false, accounts: [] },
+				kimi: { supported: false, accounts: [] },
+				claude: {
+					supported: true,
+					usage: claudeUsage,
+					accounts: [
+						{ id: "acct-0000000000000001", active: true, usage: claudeUsage },
+						{
+							id: "acct-0000000000000002",
+							active: false,
+							error: "Claude Code sign-in for this account could not be refreshed",
+						},
+					],
+				},
 			},
 		});
+		expect(claude.readActive).not.toHaveBeenCalled();
 	});
 
-	it("reports Claude as unsupported in the aggregate when its reader fails", async () => {
-		const routes = usageRoutes({
-			claude: () => Promise.reject(new Error("Claude Code subscription is not connected")),
-		});
-		const result = await get(routes.get(CODING_OAUTH_SUBSCRIPTION_USAGE_PATH));
-		expect(result.json.providers).toMatchObject({ claude: { supported: false } });
-	});
-
-	it("serves the Claude projection on its own route and passes reader errors through", async () => {
-		const ok = await get(usageRoutes({ claude: () => Promise.resolve(claudeUsage) }).get(CLAUDE_USAGE_PATH));
+	it("serves the active Claude account on its own route and passes reader errors through", async () => {
+		const ok = await get(usageRoutes({ claude: source() }).get(CLAUDE_USAGE_PATH));
 		expect(ok).toEqual({ status: 200, json: claudeUsage });
 
 		const failed = await get(
-			usageRoutes({ claude: () => Promise.reject(new Error("Claude Code sign-in needs to be renewed")) }).get(
-				CLAUDE_USAGE_PATH,
-			),
+			usageRoutes({
+				claude: source({ active: () => Promise.reject(new Error("Claude Code sign-in needs to be renewed")) }),
+			}).get(CLAUDE_USAGE_PATH),
 		);
 		expect(failed.status).toBe(500);
 		expect(failed.json).toEqual({ error: "Claude Code sign-in needs to be renewed" });
@@ -665,13 +679,14 @@ describe("Coding OAuth subscription usage routes", () => {
 		expect(disabled).toEqual({ status: 404, json: { error: "disabled" } });
 	});
 
-	it("refuses Claude quota to a foreign origin", async () => {
-		const reader = vi.fn(() => Promise.resolve(claudeUsage));
-		const routes = usageRoutes({ claude: reader });
+	it("refuses quota to a foreign origin without reading it", async () => {
+		const claude = source();
+		const routes = usageRoutes({ claude });
 		for (const path of [CLAUDE_USAGE_PATH, CODING_OAUTH_SUBSCRIPTION_USAGE_PATH]) {
 			const result = await get(routes.get(path), { origin: "https://example.com" });
 			expect(result.status).toBe(403);
 		}
-		expect(reader).not.toHaveBeenCalled();
+		expect(claude.readAll).not.toHaveBeenCalled();
+		expect(claude.readActive).not.toHaveBeenCalled();
 	});
 });

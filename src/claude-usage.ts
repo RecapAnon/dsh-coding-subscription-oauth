@@ -51,7 +51,18 @@ export interface ClaudeRateLimit {
 
 export interface ClaudeUsage {
 	readonly rateLimits: readonly ClaudeRateLimit[];
+	/** Paid extra usage beyond the plan limits; only present while it is turned on. */
+	readonly extraUsage?: ClaudeExtraUsage;
 	readonly fetchedAt: number;
+}
+
+export interface ClaudeExtraUsage {
+	/** Decimal amount spent this period, e.g. `"12.34"`. */
+	readonly used: string;
+	/** Decimal spending cap, when one is set. */
+	readonly limit?: string;
+	readonly currency: string;
+	readonly usedPercent?: number;
 }
 
 export interface ClaudeAuthSession {
@@ -177,7 +188,39 @@ function legacyRows(payload: Record<string, unknown>): ClaudeRateLimit[] {
 export function normalizeClaudeUsage(payload: unknown, fetchedAt = Date.now()): ClaudeUsage {
 	if (!isRecord(payload)) throw new Error("Claude returned a malformed usage response");
 	const fromLimits = limitsRows(payload["limits"]);
-	return { rateLimits: fromLimits.length > 0 ? fromLimits : legacyRows(payload), fetchedAt };
+	const extraUsage = spendOf(payload["spend"]);
+	return {
+		rateLimits: fromLimits.length > 0 ? fromLimits : legacyRows(payload),
+		...(extraUsage === undefined ? {} : { extraUsage }),
+		fetchedAt,
+	};
+}
+
+/** `{ amount_minor, currency, exponent }` to a decimal string, or undefined when malformed. */
+function moneyOf(value: unknown): { amount: string; currency: string } | undefined {
+	if (!isRecord(value)) return undefined;
+	const minor = value["amount_minor"];
+	const exponent = value["exponent"];
+	const currency = nonEmptyString(value["currency"]);
+	if (typeof minor !== "number" || !Number.isSafeInteger(minor) || minor < 0) return undefined;
+	if (typeof exponent !== "number" || !Number.isInteger(exponent) || exponent < 0 || exponent > 4) return undefined;
+	if (currency === undefined || !/^[A-Z]{3}$/u.test(currency)) return undefined;
+	return { amount: (minor / 10 ** exponent).toFixed(exponent), currency };
+}
+
+/** Extra usage spending, only while the account has it switched on. */
+function spendOf(value: unknown): ClaudeExtraUsage | undefined {
+	if (!isRecord(value) || value["enabled"] !== true) return undefined;
+	const used = moneyOf(value["used"]);
+	if (used === undefined) return undefined;
+	const limit = moneyOf(value["limit"]);
+	const usedPercent = percent(value["percent"]);
+	return {
+		used: used.amount,
+		...(limit === undefined || limit.currency !== used.currency ? {} : { limit: limit.amount }),
+		currency: used.currency,
+		...(usedPercent === undefined ? {} : { usedPercent }),
+	};
 }
 
 export function claudeAuthFromSession(session: {

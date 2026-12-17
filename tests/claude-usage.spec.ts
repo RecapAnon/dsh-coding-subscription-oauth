@@ -130,6 +130,37 @@ describe("normalizeClaudeUsage", () => {
 		]);
 	});
 
+	it("reports extra usage spending only while it is turned on", () => {
+		expect(normalizeClaudeUsage(livePayload)).not.toHaveProperty("extraUsage");
+		const spending = {
+			...livePayload,
+			spend: {
+				used: { amount_minor: 1234, currency: "USD", exponent: 2 },
+				limit: { amount_minor: 5000, currency: "USD", exponent: 2 },
+				percent: 24.68,
+				enabled: true,
+			},
+		};
+		expect(normalizeClaudeUsage(spending).extraUsage).toEqual({
+			used: "12.34",
+			limit: "50.00",
+			currency: "USD",
+			usedPercent: 24.68,
+		});
+		const uncapped = { ...spending, spend: { ...spending.spend, limit: null, percent: null } };
+		expect(normalizeClaudeUsage(uncapped).extraUsage).toEqual({ used: "12.34", currency: "USD" });
+		const broken = {
+			...spending,
+			spend: { ...spending.spend, used: { amount_minor: "12", currency: "USD", exponent: 2 } },
+		};
+		expect(normalizeClaudeUsage(broken)).not.toHaveProperty("extraUsage");
+		const mixed = {
+			...spending,
+			spend: { ...spending.spend, limit: { amount_minor: 5000, currency: "EUR", exponent: 2 } },
+		};
+		expect(normalizeClaudeUsage(mixed).extraUsage).not.toHaveProperty("limit");
+	});
+
 	it("returns no windows for an answer without quota instead of inventing numbers", () => {
 		expect(normalizeClaudeUsage({ five_hour: null, seven_day: null }).rateLimits).toEqual([]);
 	});

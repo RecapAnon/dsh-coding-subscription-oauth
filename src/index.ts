@@ -14,6 +14,7 @@ import { LlmError, type RetryPolicyConfig, RetryPolicySchema } from "@deepseek-a
 import z from "@deepseek-ai/schemastery";
 import type { Credential, OAuthCredential } from "@earendil-works/pi-ai";
 import { acquireCodingOAuthRuntime, CODING_OAUTH_CORE_ABI, type CodingOAuthRuntime } from "dsh-coding-oauth-core";
+import { createProviderAccountsUsage } from "./account-usage.ts";
 import { createCodingOAuthAdapter } from "./adapter.ts";
 import { registerCodingOAuthRoutes } from "./auth-routes.ts";
 import { registerCapabilityRoutes } from "./capability-routes.ts";
@@ -42,7 +43,7 @@ import {
 	type ResolveCodexImageRoute,
 	resolveCodexImageRouteFromLlm,
 } from "./capability-tools.ts";
-import { claudeAuthFromSession, createClaudeUsageReader } from "./claude-usage.ts";
+import { createClaudeUsageReader } from "./claude-usage.ts";
 import { codexAuthFromSession } from "./codex-http.ts";
 import { createCodexModelCapabilities } from "./codex-model-capabilities.ts";
 import { createCodexSearchProvider } from "./codex-search.ts";
@@ -569,12 +570,25 @@ async function applyOwned(ctx: Context, config: Config): Promise<void> {
 	const opencodeGo = new OpenCodeGoHeaderState();
 	const codexAuth = codexAuthFromSession(codex);
 	const kimiAuth = kimiAuthFromSession(kimi);
-	const usage = createCodexUsageReader({ auth: codexAuth });
-	const kimiUsage = createKimiUsageReader({ auth: kimiAuth });
-	const claudeUsage = createClaudeUsageReader({ auth: claudeAuthFromSession(claude) });
+	// Quota for every stored account; each account refreshes its own token.
+	const codexUsage = createProviderAccountsUsage({
+		session: codex,
+		displayName: "Codex",
+		createReader: (auth) => createCodexUsageReader({ auth }),
+	});
+	const kimiUsage = createProviderAccountsUsage({
+		session: kimi,
+		displayName: "Kimi Code",
+		createReader: (auth) => createKimiUsageReader({ auth }),
+	});
+	const claudeUsage = createProviderAccountsUsage({
+		session: claude,
+		displayName: "Claude Code",
+		createReader: (auth) => createClaudeUsageReader({ auth }),
+	});
 	const codexModels = createCodexModelCapabilities({ auth: codexAuth });
 	invalidateOptionalAuthState = () => {
-		usage.clear();
+		codexUsage.clear();
 		kimiUsage.clear();
 		claudeUsage.clear();
 		codexModels.clear();
@@ -685,7 +699,7 @@ async function applyOwned(ctx: Context, config: Config): Promise<void> {
 	});
 	registerCapabilityRoutes(ctx, {
 		controller: capabilityRoutesController,
-		usage: () => usage.read(),
+		usage: () => codexUsage.readActive(),
 		credentialInfo: () => describeImagineCredential(ctx.get("credentials") as CredentialProvider | undefined),
 		searchProvider: searchProviderSettings,
 		ownerRequestPolicy,
@@ -702,9 +716,7 @@ async function applyOwned(ctx: Context, config: Config): Promise<void> {
 				diagnostics: ownerRequestPolicy.diagnostics(),
 			}),
 		() => opencodeGo.snapshot(),
-		() => usage.read(),
-		() => kimiUsage.read(),
-		() => claudeUsage.read(),
+		{ codex: codexUsage, kimi: kimiUsage, claude: claudeUsage },
 	);
 	registerOAuthImportRoutes(ctx, oauthImportDestinations(grok, subscriptions), {
 		ownerRequestPolicy,

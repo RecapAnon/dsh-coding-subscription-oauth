@@ -6,6 +6,7 @@ import type {} from "@deepseek-ai/dsh-host-webserver";
 import type {} from "@deepseek-ai/dsh-llm";
 import type { AuthEvent, AuthPrompt } from "@earendil-works/pi-ai";
 import { CODING_OAUTH_CORE_ABI } from "dsh-coding-oauth-core";
+import type { ProviderAccountsUsage, ProviderUsageShare } from "./account-usage.ts";
 import { grokBuildAuthStatus, importGrokBuildSession, loginGrokBuildSession } from "./auth.ts";
 import type { CatalogSource } from "./catalog.ts";
 import type { DshCompatibility } from "./compatibility.ts";
@@ -70,6 +71,13 @@ export {
 	KIMI_USAGE_PATH,
 } from "./ids.ts";
 export type GrokBuildLoginMethod = "pkce" | "device";
+
+/** Quota sources per subscription; a missing source reports `supported: false`. */
+export type SubscriptionUsageSources = Partial<
+	Record<"codex" | "kimi" | "claude", Pick<ProviderAccountsUsage, "readAll" | "readActive">>
+>;
+
+const UNSUPPORTED_USAGE: ProviderUsageShare = { supported: false, accounts: [] };
 
 export type GrokBuildWebAuthStatus =
 	| { status: "signed-out"; grokImportAvailable: boolean }
@@ -874,9 +882,7 @@ export function registerCodingOAuthRoutes(
 		lastCall: "no-call",
 		updatedAt: null,
 	}),
-	usageReader?: () => unknown | Promise<unknown>,
-	kimiUsageReader?: () => unknown | Promise<unknown>,
-	claudeUsageReader?: () => unknown | Promise<unknown>,
+	usage: SubscriptionUsageSources = {},
 ): void {
 	const grok = new GrokBuildWebAuth(grokSession);
 	const subscriptions = new Map(
@@ -1137,21 +1143,18 @@ export function registerCodingOAuthRoutes(
 					const decision = ownerRequestPolicy.authorize(req);
 					if (!decision.authorized) return json(res, 403, { error: "forbidden" });
 					try {
-						const [codexRes, kimiRes, claudeRes] = await Promise.allSettled([
-							usageReader ? Promise.resolve(usageReader()) : Promise.resolve(undefined),
-							kimiUsageReader ? Promise.resolve(kimiUsageReader()) : Promise.resolve(undefined),
-							claudeUsageReader ? Promise.resolve(claudeUsageReader()) : Promise.resolve(undefined),
+						// Every stored account of every subscription; one failing account or
+						// provider reports its own error instead of failing the whole answer.
+						const share = (source: SubscriptionUsageSources["codex"]): Promise<ProviderUsageShare> =>
+							source === undefined
+								? Promise.resolve(UNSUPPORTED_USAGE)
+								: source.readAll().catch(() => UNSUPPORTED_USAGE);
+						const [codex, kimi, claude] = await Promise.all([
+							share(usage.codex),
+							share(usage.kimi),
+							share(usage.claude),
 						]);
-						const codexUsage = codexRes.status === "fulfilled" ? codexRes.value : undefined;
-						const kimiUsage = kimiRes.status === "fulfilled" ? kimiRes.value : undefined;
-						const claudeUsage = claudeRes.status === "fulfilled" ? claudeRes.value : undefined;
-						json(res, 200, {
-							providers: {
-								codex: codexUsage ? { supported: true, usage: codexUsage } : { supported: false },
-								kimi: kimiUsage ? { supported: true, usage: kimiUsage } : { supported: false },
-								claude: claudeUsage ? { supported: true, usage: claudeUsage } : { supported: false },
-							},
-						});
+						json(res, 200, { providers: { codex, kimi, claude } });
 					} catch (error: unknown) {
 						json(res, requestErrorStatus(error, 500), { error: safeMessage(error) });
 					}
@@ -1165,8 +1168,8 @@ export function registerCodingOAuthRoutes(
 					const decision = ownerRequestPolicy.authorize(req);
 					if (!decision.authorized) return json(res, 403, { error: "forbidden" });
 					try {
-						if (!kimiUsageReader) return json(res, 404, { error: "disabled" });
-						const result = await kimiUsageReader();
+						if (!usage.kimi) return json(res, 404, { error: "disabled" });
+						const result = await usage.kimi.readActive();
 						json(res, 200, result);
 					} catch (error: unknown) {
 						json(res, requestErrorStatus(error, 500), { error: safeMessage(error) });
@@ -1181,8 +1184,8 @@ export function registerCodingOAuthRoutes(
 					const decision = ownerRequestPolicy.authorize(req);
 					if (!decision.authorized) return json(res, 403, { error: "forbidden" });
 					try {
-						if (!claudeUsageReader) return json(res, 404, { error: "disabled" });
-						json(res, 200, await claudeUsageReader());
+						if (!usage.claude) return json(res, 404, { error: "disabled" });
+						json(res, 200, await usage.claude.readActive());
 					} catch (error: unknown) {
 						json(res, requestErrorStatus(error, 500), { error: safeMessage(error) });
 					}

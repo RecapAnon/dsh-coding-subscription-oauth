@@ -168,6 +168,46 @@ export class OAuthProviderSession {
 		return credential?.type === "oauth" ? credential : undefined;
 	}
 
+	/** Token-free list of stored accounts, active first being the caller's choice. */
+	async accountIds(): Promise<{ id: string; active: boolean }[]> {
+		const [accounts, activeId] = await Promise.all([this.store.listAccounts(), this.store.getActiveAccountId()]);
+		return accounts.map((account) => ({ id: account.id, active: account.id === activeId }));
+	}
+
+	/**
+	 * Access token of one stored account, refreshed through the provider's own
+	 * OAuth refresh when it expires soon. The refresh runs under the credential
+	 * file lock and writes back to that account only, so it never changes the
+	 * active account and never races the active account's own refresh.
+	 */
+	async resolveAccountAccessToken(accountId: string): Promise<string | undefined> {
+		const resolved = await this.modelsForAccount(accountId).getAuth(this.definition.nativeProviderId);
+		if (resolved === undefined) return undefined;
+		const credential = await this.store.readAccount(accountId);
+		return credential?.type === "oauth" ? credential.access : undefined;
+	}
+
+	/** Backdate one account's expiry so its next resolve refreshes (after an upstream 401). */
+	async invalidateAccountAccessToken(accountId: string): Promise<void> {
+		await this.store.modifyAccount(accountId, async (current) =>
+			current?.type === "oauth" ? { ...current, expires: Date.now() - 1000 } : undefined,
+		);
+	}
+
+	private readonly accountModels = new Map<string, MutableModels>();
+
+	private modelsForAccount(accountId: string): MutableModels {
+		let models = this.accountModels.get(accountId);
+		if (models === undefined) {
+			models = createModels({
+				credentials: accountCredentialStore(this.store, accountId, this.definition.displayName),
+			});
+			models.setProvider(this.definition.providerFactory());
+			this.accountModels.set(accountId, models);
+		}
+		return models;
+	}
+
 	async logout(): Promise<void> {
 		return this.cacheQueue.run(async () => {
 			try {
@@ -191,4 +231,27 @@ export class OAuthProviderSession {
 		};
 		await writeModelCache(this.cacheFile, document);
 	}
+}
+
+/**
+ * pi-ai credential store bound to one stored account: reads and refresh writes
+ * address that account id; listing and deleting are not offered.
+ */
+function accountCredentialStore(store: OAuthCredentialFileStore, accountId: string, label: string) {
+	const owns = (providerId: string): boolean => providerId === store.providerId;
+	return {
+		read: async (providerId: string): Promise<Credential | undefined> =>
+			owns(providerId) ? store.readAccount(accountId) : undefined,
+		list: async () => [],
+		modify: async (
+			providerId: string,
+			fn: (current: Credential | undefined) => Promise<Credential | undefined>,
+		): Promise<Credential | undefined> => {
+			if (!owns(providerId)) throw new Error(`${label}: credential store does not own provider "${providerId}"`);
+			return store.modifyAccount(accountId, fn);
+		},
+		delete: async (): Promise<void> => {
+			throw new Error(`${label}: account quota reads cannot delete credentials`);
+		},
+	};
 }
