@@ -56,7 +56,8 @@ let failed = false;
 try {
 	const base = `http://127.0.0.1:${WEB_PORT}`;
 	await waitHttp(`${base}/`);
-	const paths = ["/plugins/dsh-coding-subscription-oauth/gateway/reveal", "/plugins/dsh-grok-build/gateway/reveal"];
+	// Owner-only write route; cancelling with no pending sign-in changes nothing.
+	const paths = ["/plugins/dsh-grok-build/oauth/cancel"];
 	let sawDeny = false;
 	for (const path of paths) {
 		const allow = await fetch(`${base}${path}`, {
@@ -72,16 +73,16 @@ try {
 			method: "POST",
 			headers: {
 				"content-type": "application/json",
-				host: "gateway.example.com",
-				origin: "https://gateway.example.com",
+				host: "remote.example.com",
+				origin: "https://remote.example.com",
 			},
 			body: "{}",
 		});
 		log(`${path} loopback=${allow.status} remote=${deny.status}`);
 		if (deny.status === 403) sawDeny = true;
 	}
-	if (!sawDeny) throw new Error("expected remote reveal 403 on at least one path");
-	log("PASS: remote reveal denied");
+	if (!sawDeny) throw new Error("expected remote owner-route 403 on at least one path");
+	log("PASS: remote owner route denied");
 } catch (error) {
 	failed = true;
 	console.error(error);

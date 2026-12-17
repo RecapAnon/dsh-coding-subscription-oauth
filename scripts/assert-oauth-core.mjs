@@ -8,7 +8,7 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const MIN = "0.1.2";
-const SUBPATHS = ["http-json", "grok-errors", "kimi-errors", "gateway-protocol"];
+const SUBPATHS = ["http-json", "grok-errors", "kimi-errors"];
 
 const pkg = require("dsh-coding-oauth-core/package.json");
 assert.equal(typeof pkg.version, "string", "missing dsh-coding-oauth-core package.json");

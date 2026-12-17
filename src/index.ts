@@ -1,5 +1,4 @@
-import { credentialRef, normalizeApiKey } from "@deepseek-ai/dsh-credentials";
-import { gatewayGoPreview } from "./gateway-go-routing.ts";
+import { normalizeApiKey } from "@deepseek-ai/dsh-credentials";
 /**
  * Optional xAI Grok Build bundle with OAuth, account model catalog,
  * and an account section inside dsh Settings.
@@ -48,9 +47,6 @@ import { createCodexModelCapabilities } from "./codex-model-capabilities.ts";
 import { createCodexSearchProvider } from "./codex-search.ts";
 import { createCodexUsageReader } from "./codex-usage.ts";
 import { createDshHostAdapter } from "./dsh-host-adapter.ts";
-import { createCodingOAuthGatewayController } from "./gateway.ts";
-import { type GatewayConfig, GatewayConfigSchema } from "./gateway-config.ts";
-import { registerGatewayRoutes } from "./gateway-routes.ts";
 import {
 	createGrokImagineClient,
 	GROK_IMAGINE_IMAGE_TOOL,
@@ -294,8 +290,6 @@ export interface Config {
 	retryPolicy?: RetryPolicyConfig;
 	/** Secret-free composition/YAML defaults below live user settings. */
 	capabilities?: CapabilitySettingsPatch | CapabilityVolatileSection<CapabilitySettingsPatch>;
-	/** Opt-in isolated local OpenAI-compatible gateway. Default off. */
-	gateway?: Partial<GatewayConfig>;
 	/** Owner-only request authorization for loopback, SSH tunnels, and trusted HTTPS proxies. */
 	ownerRequest?: {
 		loopbackAccessMode?: "loopback" | "ssh-tunnel";
@@ -341,12 +335,13 @@ function capabilityVolatileReader(
 
 // The volatile `capabilities` field makes the parsed Config differ from the declared
 // interface on purpose, so the schema keeps its inferred type instead of `z<Config>`.
+// A `gateway` block from releases before 0.9.0 needs no schema entry: schemastery
+// objects pass unknown keys through, so such a config still loads and is ignored.
 export const Config = z.object({
 	proxy: z.string(),
 	proxyKimi: z.boolean().default(false),
 	retryPolicy: RetryPolicySchema,
 	capabilities: CapabilitySettingsSchema.volatile(),
-	gateway: GatewayConfigSchema,
 	ownerRequest: z.object({
 		loopbackAccessMode: z.union([z.const("loopback"), z.const("ssh-tunnel")]),
 		trustedProxy: z.object({
@@ -521,6 +516,9 @@ async function applyOwned(ctx: Context, config: Config): Promise<void> {
 	);
 	ctx.effect(() => () => proxyLease.release(), "dsh-coding-subscription-oauth: scoped proxy policy");
 	const logger = ctx.logger(name);
+	if ((config as { gateway?: unknown }).gateway !== undefined) {
+		logger.warn("the local API gateway was removed in 0.9.0; the `gateway` config block is ignored");
+	}
 	const capabilityBase = readCapabilitySection(config.capabilities);
 	const capabilityVolatile = capabilityVolatileReader(config.capabilities);
 	// DSH 0.2.x addresses settings by profile plugin entry id. Prefer the id the loader
@@ -652,32 +650,7 @@ async function applyOwned(ctx: Context, config: Config): Promise<void> {
 		settingsCtx.effect(() => release, "dsh-coding-subscription-oauth: capability settings");
 	});
 
-	let gatewayGoServices: { credentials: CredentialProvider; settings: OpenCodeGoSettingsProvider } | undefined;
-	const gateway = createCodingOAuthGatewayController({
-		getGoPreview: () => gatewayGoPreview(gatewayGoServices?.settings),
-		resolveGoCredential: async (ref) => (await gatewayGoServices?.credentials.resolve(credentialRef(ref)))?.value,
-		...(config.gateway === undefined ? {} : { config: config.gateway }),
-		grok,
-		subscriptions,
-		onError: (error) => {
-			logger.warn("local API gateway failed to start; LLM routes are unchanged");
-			logger.warn(error);
-		},
-	});
-	ctx.effect(() => {
-		void gateway.startIfEnabled().then((started) => {
-			if (started !== undefined) {
-				logger.warn("local API gateway is enabled; exposing a subscription as a local API can violate provider ToS");
-			}
-		});
-		return () => gateway.stop();
-	}, "dsh-coding-subscription-oauth: local API gateway");
 	ctx.inject(["webServer", "credentials", "settings"], (goCtx) => {
-		const services = {
-			credentials: goCtx.get("credentials") as CredentialProvider,
-			settings: goCtx.get("settings") as OpenCodeGoSettingsProvider,
-		};
-		gatewayGoServices = services;
 		const goController = createOpenCodeGoConnectionController({
 			credentials: goCtx.get("credentials") as CredentialProvider,
 			settings: goCtx.get("settings") as OpenCodeGoSettingsProvider,
@@ -691,7 +664,6 @@ async function applyOwned(ctx: Context, config: Config): Promise<void> {
 			);
 			return () => {
 				stopReinject();
-				if (gatewayGoServices === services) gatewayGoServices = undefined;
 			};
 		});
 		registerOpenCodeGoConnectionRoute(goCtx, goController, ownerRequestPolicy);
@@ -710,7 +682,6 @@ async function applyOwned(ctx: Context, config: Config): Promise<void> {
 		searchProvider: searchProviderSettings,
 		ownerRequestPolicy,
 	});
-	registerGatewayRoutes(ctx, gateway, ownerRequestPolicy);
 	registerCodingOAuthRoutes(
 		ctx,
 		grok,

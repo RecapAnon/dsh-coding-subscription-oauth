@@ -2,7 +2,7 @@ import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 
 const require = createRequire(import.meta.url);
-const SUBPATHS = ["http-json", "grok-errors", "kimi-errors", "gateway-protocol"] as const;
+const SUBPATHS = ["http-json", "grok-errors", "kimi-errors"] as const;
 
 describe("oauth-core pin", () => {
 	it("resolves published dsh-coding-oauth-core@0.1.2 helper subpaths", async () => {

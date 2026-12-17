@@ -11,7 +11,7 @@ Use this cadence for hosts listed under `compatibility/dsh-bom.json` → `candid
 - High port (default `18381`); never `3080`.
 - Never restart operator `dsh-web`.
 - Do **not** use `smoke:deployed` for this cadence (touches real sessions).
-- Comment versions + reveal allow/deny codes on #29; never paste keys.
+- Comment versions + owner-route allow/deny codes on #29; never paste keys.
 
 ## Quick path (`0.1.2-alpha.*`)
 
@@ -31,8 +31,8 @@ pnpm run smoke:dsh-alpha
 
 ## Checks
 
-1. Loopback `Host` gateway reveal → allowed (non-403)
-2. Non-loopback `Host` → **403**
+1. Loopback `Host` POST to the owner-only `/plugins/dsh-grok-build/oauth/cancel` route → allowed (non-403)
+2. Same request with a non-loopback `Host` → **403**
 3. No Cordis startup failure and no `allow-version` exemption prompt
 
 Production pin remains `0.3.0-rc.2` until deliberately promoted.
