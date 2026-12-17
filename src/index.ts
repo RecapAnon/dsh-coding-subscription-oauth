@@ -42,6 +42,7 @@ import {
 	type ResolveCodexImageRoute,
 	resolveCodexImageRouteFromLlm,
 } from "./capability-tools.ts";
+import { claudeAuthFromSession, createClaudeUsageReader } from "./claude-usage.ts";
 import { codexAuthFromSession } from "./codex-http.ts";
 import { createCodexModelCapabilities } from "./codex-model-capabilities.ts";
 import { createCodexSearchProvider } from "./codex-search.ts";
@@ -552,7 +553,11 @@ async function applyOwned(ctx: Context, config: Config): Promise<void> {
 	const subscriptions = OAUTH_PROVIDER_DEFINITIONS.map(
 		(definition) =>
 			new OAuthProviderSession(definition, () => {
-				if (definition.nativeProviderId === CODEX_PI_PROVIDER || definition.nativeProviderId === KIMI_PI_PROVIDER) {
+				if (
+					definition.nativeProviderId === CODEX_PI_PROVIDER ||
+					definition.nativeProviderId === KIMI_PI_PROVIDER ||
+					definition.nativeProviderId === CLAUDE_PI_PROVIDER
+				) {
 					invalidateOptionalAuthState();
 				}
 				notifyCatalogChange();
@@ -560,15 +565,18 @@ async function applyOwned(ctx: Context, config: Config): Promise<void> {
 	);
 	const codex = requireSubscription(subscriptions, CODEX_PI_PROVIDER);
 	const kimi = requireSubscription(subscriptions, KIMI_PI_PROVIDER);
+	const claude = requireSubscription(subscriptions, CLAUDE_PI_PROVIDER);
 	const opencodeGo = new OpenCodeGoHeaderState();
 	const codexAuth = codexAuthFromSession(codex);
 	const kimiAuth = kimiAuthFromSession(kimi);
 	const usage = createCodexUsageReader({ auth: codexAuth });
 	const kimiUsage = createKimiUsageReader({ auth: kimiAuth });
+	const claudeUsage = createClaudeUsageReader({ auth: claudeAuthFromSession(claude) });
 	const codexModels = createCodexModelCapabilities({ auth: codexAuth });
 	invalidateOptionalAuthState = () => {
 		usage.clear();
 		kimiUsage.clear();
+		claudeUsage.clear();
 		codexModels.clear();
 		runtime.refresh();
 	};
@@ -696,11 +704,12 @@ async function applyOwned(ctx: Context, config: Config): Promise<void> {
 		() => opencodeGo.snapshot(),
 		() => usage.read(),
 		() => kimiUsage.read(),
+		() => claudeUsage.read(),
 	);
 	registerOAuthImportRoutes(ctx, oauthImportDestinations(grok, subscriptions), {
 		ownerRequestPolicy,
 		onImported: (event) => {
-			if (event.kind === "codex" || event.kind === "kimi") invalidateOptionalAuthState();
+			if (event.kind === "codex" || event.kind === "kimi" || event.kind === "claude") invalidateOptionalAuthState();
 			notifyCatalogChange();
 		},
 	});

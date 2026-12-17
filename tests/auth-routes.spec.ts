@@ -4,13 +4,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import type { Context } from "@deepseek-ai/cordis";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+	CLAUDE_USAGE_PATH,
 	CODING_OAUTH_ACCOUNTS_REMOVE_PATH,
 	CODING_OAUTH_ACCOUNTS_RENAME_PATH,
 	CODING_OAUTH_ACCOUNTS_SET_ACTIVE_PATH,
 	CODING_OAUTH_LOGIN_PATH,
 	CODING_OAUTH_STATUS_PATH,
+	CODING_OAUTH_SUBSCRIPTION_USAGE_PATH,
 	GROK_BUILD_AUTH_IMPORT_PATH,
 	GROK_BUILD_AUTH_LOGIN_CODE_PATH,
 	GROK_BUILD_AUTH_LOGIN_PATH,
@@ -583,5 +585,93 @@ describe("Coding OAuth account rename route", () => {
 		expect(response.status).toBe(403);
 		expect((await claude.listAccounts()).some((account) => account.label === "Evil")).toBe(false);
 		expect((await proxied.claude.listAccounts()).some((account) => account.label === "Evil")).toBe(false);
+	});
+});
+
+describe("Coding OAuth subscription usage routes", () => {
+	const claudeUsage = {
+		rateLimits: [{ id: "session", windows: [{ usedPercent: 12, remainingPercent: 88, windowSeconds: 18_000 }] }],
+		fetchedAt: 1,
+	};
+
+	function usageRoutes(readers: {
+		codex?: () => unknown;
+		kimi?: () => unknown;
+		claude?: () => unknown;
+	}): Map<string, RegisteredRoute["handler"]> {
+		const { routes, context } = createAuthRouteContext();
+		registerCodingOAuthRoutes(
+			context,
+			unusedSession(),
+			[],
+			undefined,
+			undefined,
+			undefined,
+			readers.codex,
+			readers.kimi,
+			readers.claude,
+		);
+		return routes;
+	}
+
+	async function get(
+		handler: RegisteredRoute["handler"] | undefined,
+		headers: IncomingMessage["headers"] = {},
+	): Promise<{ status: number; json: Record<string, unknown> }> {
+		if (handler === undefined) throw new Error("route was not registered");
+		const response = new TestResponse();
+		await handler(request("", headers, "GET"), response as unknown as ServerResponse);
+		return { status: response.status, json: JSON.parse(response.body) as Record<string, unknown> };
+	}
+
+	it("answers Claude quota in the aggregate next to Codex and Kimi", async () => {
+		const routes = usageRoutes({
+			codex: () => Promise.reject(new Error("Codex is not connected")),
+			kimi: () => undefined,
+			claude: () => Promise.resolve(claudeUsage),
+		});
+		const result = await get(routes.get(CODING_OAUTH_SUBSCRIPTION_USAGE_PATH));
+		expect(result.status).toBe(200);
+		expect(result.json).toEqual({
+			providers: {
+				codex: { supported: false },
+				kimi: { supported: false },
+				claude: { supported: true, usage: claudeUsage },
+			},
+		});
+	});
+
+	it("reports Claude as unsupported in the aggregate when its reader fails", async () => {
+		const routes = usageRoutes({
+			claude: () => Promise.reject(new Error("Claude Code subscription is not connected")),
+		});
+		const result = await get(routes.get(CODING_OAUTH_SUBSCRIPTION_USAGE_PATH));
+		expect(result.json.providers).toMatchObject({ claude: { supported: false } });
+	});
+
+	it("serves the Claude projection on its own route and passes reader errors through", async () => {
+		const ok = await get(usageRoutes({ claude: () => Promise.resolve(claudeUsage) }).get(CLAUDE_USAGE_PATH));
+		expect(ok).toEqual({ status: 200, json: claudeUsage });
+
+		const failed = await get(
+			usageRoutes({ claude: () => Promise.reject(new Error("Claude Code sign-in needs to be renewed")) }).get(
+				CLAUDE_USAGE_PATH,
+			),
+		);
+		expect(failed.status).toBe(500);
+		expect(failed.json).toEqual({ error: "Claude Code sign-in needs to be renewed" });
+
+		const disabled = await get(usageRoutes({}).get(CLAUDE_USAGE_PATH));
+		expect(disabled).toEqual({ status: 404, json: { error: "disabled" } });
+	});
+
+	it("refuses Claude quota to a foreign origin", async () => {
+		const reader = vi.fn(() => Promise.resolve(claudeUsage));
+		const routes = usageRoutes({ claude: reader });
+		for (const path of [CLAUDE_USAGE_PATH, CODING_OAUTH_SUBSCRIPTION_USAGE_PATH]) {
+			const result = await get(routes.get(path), { origin: "https://example.com" });
+			expect(result.status).toBe(403);
+		}
+		expect(reader).not.toHaveBeenCalled();
 	});
 });

@@ -13,6 +13,7 @@ import { probeGrokAuth } from "./grok-import.ts";
 import { readJsonRequest, requestErrorStatus } from "./http-json.ts";
 import {
 	ANTIGRAVITY_ROUTE,
+	CLAUDE_USAGE_PATH,
 	CODING_OAUTH_ACCOUNTS_REMOVE_PATH,
 	CODING_OAUTH_ACCOUNTS_RENAME_PATH,
 	CODING_OAUTH_ACCOUNTS_SET_ACTIVE_PATH,
@@ -48,6 +49,7 @@ import { LOOPBACK_OWNER_REQUEST_POLICY, type OwnerAccessMode, type OwnerRequestP
 import { registerWebRouteSetupAtomically } from "./web-routes.ts";
 
 export {
+	CLAUDE_USAGE_PATH,
 	CODING_OAUTH_ACCOUNTS_REMOVE_PATH,
 	CODING_OAUTH_ACCOUNTS_RENAME_PATH,
 	CODING_OAUTH_ACCOUNTS_SET_ACTIVE_PATH,
@@ -874,6 +876,7 @@ export function registerCodingOAuthRoutes(
 	}),
 	usageReader?: () => unknown | Promise<unknown>,
 	kimiUsageReader?: () => unknown | Promise<unknown>,
+	claudeUsageReader?: () => unknown | Promise<unknown>,
 ): void {
 	const grok = new GrokBuildWebAuth(grokSession);
 	const subscriptions = new Map(
@@ -1134,16 +1137,19 @@ export function registerCodingOAuthRoutes(
 					const decision = ownerRequestPolicy.authorize(req);
 					if (!decision.authorized) return json(res, 403, { error: "forbidden" });
 					try {
-						const [codexRes, kimiRes] = await Promise.allSettled([
+						const [codexRes, kimiRes, claudeRes] = await Promise.allSettled([
 							usageReader ? Promise.resolve(usageReader()) : Promise.resolve(undefined),
 							kimiUsageReader ? Promise.resolve(kimiUsageReader()) : Promise.resolve(undefined),
+							claudeUsageReader ? Promise.resolve(claudeUsageReader()) : Promise.resolve(undefined),
 						]);
 						const codexUsage = codexRes.status === "fulfilled" ? codexRes.value : undefined;
 						const kimiUsage = kimiRes.status === "fulfilled" ? kimiRes.value : undefined;
+						const claudeUsage = claudeRes.status === "fulfilled" ? claudeRes.value : undefined;
 						json(res, 200, {
 							providers: {
 								codex: codexUsage ? { supported: true, usage: codexUsage } : { supported: false },
 								kimi: kimiUsage ? { supported: true, usage: kimiUsage } : { supported: false },
+								claude: claudeUsage ? { supported: true, usage: claudeUsage } : { supported: false },
 							},
 						});
 					} catch (error: unknown) {
@@ -1162,6 +1168,21 @@ export function registerCodingOAuthRoutes(
 						if (!kimiUsageReader) return json(res, 404, { error: "disabled" });
 						const result = await kimiUsageReader();
 						json(res, 200, result);
+					} catch (error: unknown) {
+						json(res, requestErrorStatus(error, 500), { error: safeMessage(error) });
+					}
+				},
+			}),
+			webServer.register({
+				kind: "exact",
+				path: CLAUDE_USAGE_PATH,
+				handler: async (req, res) => {
+					if (req.method !== "GET") return json(res, 405, { error: "method not allowed" });
+					const decision = ownerRequestPolicy.authorize(req);
+					if (!decision.authorized) return json(res, 403, { error: "forbidden" });
+					try {
+						if (!claudeUsageReader) return json(res, 404, { error: "disabled" });
+						json(res, 200, await claudeUsageReader());
 					} catch (error: unknown) {
 						json(res, requestErrorStatus(error, 500), { error: safeMessage(error) });
 					}
