@@ -150,6 +150,8 @@ pnpm run smoke:deployed             # 真实 Codex/Kimi tool-call + 第二个用
 
 打开 **设置 → 编码 OAuth**。页面采用分段标签：**Accounts**、**Gateway**、**Capabilities**、**About**，并带有实时状态提示、语义化徽章与骨架屏加载。远程（非 loopback）主机上，Accounts 会优先设备码登录，并把嘈杂的 CLI 缺失提示收成一条；已登录供应商卡片默认折叠，展开后可搜索/筛选模型、查看配额进度条或使用 CLI 拉取；Gateway 提供 cURL / Python / IDE 快速配置片段，Capabilities 使用开关联动（含依赖项置灰）并显示 Imagine 状态。
 
+**同一供应商的多个账号。** 展开已登录的卡片，使用 **添加账号** 登录同一供应商的另一个账号（最多 8 个）。新账号与已有账号并存，不会成为默认账号。**重命名** 可为账号设置自定义名称（最多 64 个字符；留空则重新显示账号 ID），便于区分 Claude Code 账号，因为 Claude 不提供账号身份。请求始终使用默认账号，可通过 **设为默认** 切换。**移除** 只删除一个账号，**退出登录** 会删除该供应商保存的全部账号。CLI 拉取仍会替换默认账号，而不是新增账号。
+
 DSH Web 仍只绑定 loopback。远程 Settings 必须经 SSH 隧道，或经已完成属主认证的 HTTPS 反向代理。插件优先使用 DSH 原生 `ownerRequestPolicy`；fallback 同时要求真实可信 TCP peer、精确 HTTPS Origin/Host、同源 Fetch Metadata、代理注入的 owner proof，以及变更请求独立的 CSRF proof。`X-Forwarded-*` 不能授权，配置不完整会 fail closed。配置方法见 [INSTALL.md](INSTALL.md#安全访问远程-settings)。
 
 <table>
