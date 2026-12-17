@@ -44,8 +44,8 @@
 - 🌐 **프록시 인지형** — 검증된 신뢰 가능한 구독 도메인만 프록시합니다.
 - 📥 **수동 CLI Pull** — 설정 페이지가 허용 목록에 있는 공식 Grok/Codex/Kimi/Claude CLI OAuth 파일을 읽기 전용으로 검색합니다. 미리보기와 덮어쓰기 확인 후 단방향 복사본을 가져옵니다.
 - 🗂️ **탭으로 나뉜 설정** — Accounts, Capabilities, About. 원격 호스트에서는 device code를 우선하고 CLI missing 소음을 줄이며, 로그인된 카드는 펼칠 때까지 접혀 있습니다.
-- 🎛️ **선택적 기능** — Codex 검색, 이미지 생성/편집, Fast, Grok Imagine은 기본 꺼짐이며 스위치를 켜면 즉시 적용됩니다. 읽기 전용 Codex 쿼터 표시는 기본 켜짐입니다. 추가 기본 꺼짐 스위치로 비 Codex 모델 라우트가 Codex 이미지 도구를 호출할 수 있지만 Codex 로그인, 세션, 첨부 파일 소유권 검사는 그대로 유지됩니다.
-- 📊 **UI의 구독 쿼터** — 활성 Codex, Kimi Code, Claude Code 계정의 5시간 및 주간 사용량이 해당 계정 카드와, 선택한 모델을 따라가는 컴포저 상태 표시줄 알약(pill)에 표시됩니다.
+- 🎛️ **선택적 기능** — Codex 검색, 이미지 생성/편집, Fast, Grok Imagine은 기본 꺼짐이며 스위치를 켜면 즉시 적용됩니다. 추가 기본 꺼짐 스위치로 비 Codex 모델 라우트가 Codex 이미지 도구를 호출할 수 있지만 Codex 로그인, 세션, 첨부 파일 소유권 검사는 그대로 유지됩니다.
+- 📊 **UI의 구독 쿼터** — 로그인된 모든 Codex, Kimi Code, Claude Code 계정(활성 계정만이 아님)의 5시간, 주간, 모델별 사용량과 재설정 시각이 계정 카드와, 선택한 모델을 따라가는 컴포저 상태 표시줄 알약(pill)에 표시됩니다. Claude 추가 사용량(extra usage)을 켜 두면 그 지출도 표시됩니다. 쿼터는 항상 표시되며 스위치가 없습니다.
 - **OpenCode Go** — **계정 및 모델**에서 OpenCode Go를 연결하면 DSH에서 사용할 수 있습니다.
 
 ## 이 플러그인이 푸는 연동 문제
@@ -176,7 +176,7 @@ pnpm run smoke:deployed             # 실제 Codex/Kimi 도구 호출 + 두 번�
 
 ## 선택적 기능
 
-8개 스위치 `codexSearch`, `codexImages`, `codexImageEdits`, `codexImagesAnyModel`, `codexUsage`, `codexFast`, `grokImagineImage`, `grokImagineVideo`는 재시작 없이 즉시 적용됩니다. 쿼터만 읽는 `codexUsage`는 기본적으로 켜져 있고, 나머지 스위치는 모두 기본적으로 꺼져 있습니다. `codexImagesAnyModel`은 호출 모델 라우트 게이트만 완화합니다. 여전히 Codex 로그인, `codexImages`(편집 시 edits 플래그), 세션 첨부 소유권 및 편집 인가가 필요합니다. 숫자 설정은 `searchResults`(1–20, 기본 5), `imageCount`(1–4, 기본 1), `videoArtifactTtlMs`(1시간–7일, 기본 7일, UI에서는 1–168시간)입니다. 보존 시간을 낮추면 기존 아티팩트도 즉시 단축·정리되며, 높인 값은 이후 생성된 아티팩트에만 적용됩니다.
+7개 스위치 `codexSearch`, `codexImages`, `codexImageEdits`, `codexImagesAnyModel`, `codexFast`, `grokImagineImage`, `grokImagineVideo`는 모두 기본적으로 꺼져 있으며 재시작 없이 즉시 적용됩니다. 쿼터 표시는 스위치가 아니며, 이전 버전이 저장한 `codexUsage` 키는 무시됩니다. `codexImagesAnyModel`은 호출 모델 라우트 게이트만 완화합니다. 여전히 Codex 로그인, `codexImages`(편집 시 edits 플래그), 세션 첨부 소유권 및 편집 인가가 필요합니다. 숫자 설정은 `searchResults`(1–20, 기본 5), `imageCount`(1–4, 기본 1), `videoArtifactTtlMs`(1시간–7일, 기본 7일, UI에서는 1–168시간)입니다. 보존 시간을 낮추면 기존 아티팩트도 즉시 단축·정리되며, 높인 값은 이후 생성된 아티팩트에만 적용됩니다.
 
 ## CLI
 

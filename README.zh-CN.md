@@ -45,8 +45,8 @@
 - 🌐 **代理感知** —— 只代理审核过的订阅域名；Kimi 中国流量默认直连。
 - 📥 **手动 CLI 拉取** —— 设置页只读发现白名单内的官方 Grok/Codex/Kimi/Claude CLI OAuth 文件；预览并确认覆盖后，单向拉取一份副本。
 - 🗂️ **分栏设置页** —— Accounts、Capabilities、About；远程主机优先设备码登录并弱化 CLI 缺失提示；已登录供应商卡片默认收起，展开后再编辑。
-- 🎛️ **可选能力** —— Codex 搜索、图像生成/编辑、Fast、Grok Imagine 默认关闭，打开后立即生效；只读的 Codex 配额显示默认开启。另有默认关闭的开关，允许非 Codex 模型路由调用 Codex 图像工具，同时保留 Codex 登录、会话和附件归属检查。
-- 📊 **界面内显示订阅配额** —— 当前 Codex、Kimi Code、Claude Code 账号的 5 小时与每周用量会显示在其账号卡片上，并显示在输入框状态栏中随所选模型切换的胶囊标签里。
+- 🎛️ **可选能力** —— Codex 搜索、图像生成/编辑、Fast、Grok Imagine 默认关闭，打开后立即生效。另有默认关闭的开关，允许非 Codex 模型路由调用 Codex 图像工具，同时保留 Codex 登录、会话和附件归属检查。
+- 📊 **界面内显示订阅配额** —— 每个已登录的 Codex、Kimi Code、Claude Code 账号（不只是当前账号）的 5 小时、每周及按模型用量和重置时间会显示在账号卡片上，并显示在输入框状态栏中随所选模型切换的胶囊标签里。开启 Claude 额外用量（extra usage）时会显示其花费。配额始终显示，没有开关。
 - **OpenCode Go** — 在**账户与模型**连接独立供应商 `coding-opencode-go`（与 DSH 原生 `opencode-go` 隔离），即可在 DSH 对话。若仍有旧版插件配置写在 `opencode-go`，请在账户卡片中迁移。
 
 ## 本插件解决的接入问题
@@ -182,11 +182,11 @@ DSH 主机在远端时优先使用设备码。浏览器/PKCE 登录会打开供�
 
 ## 可选能力
 
-八项开关的改动均**立即生效**（无需重启）：`codexSearch`、`codexImages`、`codexImageEdits`、`codexImagesAnyModel`、`codexUsage`、`codexFast`、`grokImagineImage`、`grokImagineVideo`。除只读取配额的 `codexUsage` 默认**开启**外，其余开关默认均为**关闭**。`codexImagesAnyModel` 仅放宽调用模型路由限制；仍要求已登录 Codex、开启 `codexImages`（编辑还需 edits 开关），并保留当前会话附件归属和编辑授权检查。数值控制为 `searchResults`（1–20，默认 5）、`imageCount`（1–4，默认 1）、`videoArtifactTtlMs`（1 小时–7 天，默认 7 天；界面以 1–168 小时显示）。降低视频保留时间会立即缩短并清理已有产物；提高只影响之后生成的产物。管理员也可在插件配置的 `capabilities` 下提供不含秘密的 composition 默认值；`coding-subscription-oauth` 设置区中的用户值会覆盖这层 base，省略时所有开关保持各自的默认值。
+七项开关默认均为**关闭**，改动均**立即生效**（无需重启）：`codexSearch`、`codexImages`、`codexImageEdits`、`codexImagesAnyModel`、`codexFast`、`grokImagineImage`、`grokImagineVideo`。配额显示不是开关；旧版本保存的 `codexUsage` 键会被忽略。`codexImagesAnyModel` 仅放宽调用模型路由限制；仍要求已登录 Codex、开启 `codexImages`（编辑还需 edits 开关），并保留当前会话附件归属和编辑授权检查。数值控制为 `searchResults`（1–20，默认 5）、`imageCount`（1–4，默认 1）、`videoArtifactTtlMs`（1 小时–7 天，默认 7 天；界面以 1–168 小时显示）。降低视频保留时间会立即缩短并清理已有产物；提高只影响之后生成的产物。管理员也可在插件配置的 `capabilities` 下提供不含秘密的 composition 默认值；`coding-subscription-oauth` 设置区中的用户值会覆盖这层 base，省略时所有开关保持关闭。
 
 `codex-oauth-fast` 仅在**最新一次 live catalog** 标明至少有一个 `priority` 可用模型后才会出现。请求会发送 `service_tier: priority` 和路由提示。界面写的是 **已请求 Fast**，不保证延迟，也不保证上游会兑现。
 
-Codex 搜索、用量和图像使用私有 `chatgpt.com/backend-api` 端点：搜索和图像**需显式打开**，只读的用量显示默认开启。图像生成固定使用 `gpt-image-2`。图像编辑只接受当前会话顶层、且由本会话持有的附件 id。
+Codex 搜索、用量和图像使用私有 `chatgpt.com/backend-api` 端点：搜索和图像**需显式打开**，只读的用量显示始终开启（没有开关）。图像生成固定使用 `gpt-image-2`。图像编辑只接受当前会话顶层、且由本会话持有的附件 id。
 
 <p align="center">
   <a href="media/zh-CN/codex_image_tool.png"><img src="media/zh-CN/codex_image_tool.png" alt="Codex 图片工具结果内联显示" width="640" /></a><br />
@@ -277,7 +277,7 @@ flowchart LR
 - **Grok Build**：`cli-chat-proxy.grok.com/v1` 的 Responses API（不是 `api.x.ai`）、CLI 指纹头、live `/v1/models-v2`（含 grok-4.6 的 `reasoning.effort: xhigh`）。
 - **Codex/Kimi/Claude**：pi-ai 原生 provider 负责 OAuth 与刷新；路由别名适配器映射到原生 id，避免多轮 `INVALID_REPLAY_STATE`。
 - Kimi access token 显式转为 `Authorization: Bearer`——绝不会误发成 Anthropic `x-api-key`。
-- **Codex Fast / 私有端点**：`codex-oauth-fast` 需显式打开，目录过期则失败关闭；搜索和 `gpt-image-2` 图像默认关闭，需手动打开；只读的用量显示默认开启，可以关闭。
+- **Codex Fast / 私有端点**：`codex-oauth-fast` 需显式打开，目录过期则失败关闭；搜索和 `gpt-image-2` 图像默认关闭，需手动打开；只读的用量显示始终开启。
 - **Grok Imagine**：只走官方 `api.x.ai`，`XAI_API_KEY` 通过 DSH 凭据解析，下载路由为同源 `/plugins/dsh-grok-build/imagine/*`。
 - Google Antigravity **不**在本项目逆向，使用固定版本的专用 DSH 插件。
 

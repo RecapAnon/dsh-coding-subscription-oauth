@@ -44,8 +44,8 @@
 - 🌐 **プロキシ対応** — レビュー済みの信頼できるサブスクリプションドメインのみをプロキシします。
 - 📥 **手動 CLI Pull** — 設定ページが許可リストにある公式 Grok/Codex/Kimi/Claude CLI の OAuth ファイルを読み取り専用で検出。プレビューと上書き確認の後、ワンウェイコピーを取り込みます。
 - 🗂️ **タブ分けされた設定** — Accounts・Capabilities・About。リモートホストではデバイスコード優先と CLI missing の静かな案内；サインイン済みカードは展開するまで折りたたまれます。
-- 🎛️ **オプション機能** — Codex の検索・画像生成/編集・Fast、Grok Imagine は既定オフで、スイッチをオンにすると即時適用されます。読み取り専用の Codex クォータ表示は既定オンです。追加の既定オフのスイッチで非 Codex モデルルートから Codex 画像ツールを利用できますが、Codex ログイン、セッション、添付ファイル所有権の検証は維持されます。
-- 📊 **UI でのサブスクリプションクォータ表示** — アクティブな Codex、Kimi Code、Claude Code アカウントの 5 時間および週次の使用量を、そのアカウントカードと、選択中のモデルに追従するコンポーザーのステータスバーのピルに表示します。
+- 🎛️ **オプション機能** — Codex の検索・画像生成/編集・Fast、Grok Imagine は既定オフで、スイッチをオンにすると即時適用されます。追加の既定オフのスイッチで非 Codex モデルルートから Codex 画像ツールを利用できますが、Codex ログイン、セッション、添付ファイル所有権の検証は維持されます。
+- 📊 **UI でのサブスクリプションクォータ表示** — サインイン済みのすべての Codex、Kimi Code、Claude Code アカウント（アクティブなものだけでなく）の 5 時間・週次・モデル別の使用量とリセット時刻を、アカウントカードと、選択中のモデルに追従するコンポーザーのステータスバーのピルに表示します。Claude の追加使用量（extra usage）を有効にしている場合は、その支出も表示されます。クォータは常に表示され、スイッチはありません。
 - **OpenCode Go** — **アカウントとモデル**から OpenCode Go を接続し、DSH で使用できます。
 
 ## このプラグインが解く接続の問題
@@ -176,7 +176,7 @@ pnpm run smoke:deployed             # 実際の Codex/Kimi ツール呼び出し
 
 ## オプション機能
 
-8 つのスイッチ `codexSearch`、`codexImages`、`codexImageEdits`、`codexImagesAnyModel`、`codexUsage`、`codexFast`、`grokImagineImage`、`grokImagineVideo` の変更は再起動なしで反映されます。クォータを読み取るだけの `codexUsage` は既定でオン、それ以外はすべて既定でオフです。`codexImagesAnyModel` は呼び出しモデルのルート制限のみを緩和します。引き続き Codex へのサインイン、`codexImages`（編集時は edits フラグ）、セッション添付の所有権と編集認可が必要です。数値設定は `searchResults`（1–20、既定 5）、`imageCount`（1–4、既定 1）、`videoArtifactTtlMs`（1 時間–7 日、既定 7 日、UI は 1–168 時間）です。保持期間を短くすると既存の成果物も直ちに短縮・削除され、長くした場合は以後の成果物にのみ適用されます。
+7 つのスイッチ `codexSearch`、`codexImages`、`codexImageEdits`、`codexImagesAnyModel`、`codexFast`、`grokImagineImage`、`grokImagineVideo` はすべて既定でオフで、変更は再起動なしで反映されます。クォータ表示はスイッチではなく、旧バージョンが保存した `codexUsage` キーは無視されます。`codexImagesAnyModel` は呼び出しモデルのルート制限のみを緩和します。引き続き Codex へのサインイン、`codexImages`（編集時は edits フラグ）、セッション添付の所有権と編集認可が必要です。数値設定は `searchResults`（1–20、既定 5）、`imageCount`（1–4、既定 1）、`videoArtifactTtlMs`（1 時間–7 日、既定 7 日、UI は 1–168 時間）です。保持期間を短くすると既存の成果物も直ちに短縮・削除され、長くした場合は以後の成果物にのみ適用されます。
 
 ## CLI
 
