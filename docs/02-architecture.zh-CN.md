@@ -118,7 +118,7 @@ GET    /plugins/dsh-grok-build/imagine/media/<id>
 
 ## 6. 兼容性
 
-正式包名与仓库名是 **`dsh-coding-subscription-oauth`**。旧 GitHub 地址仍指向同一条 `main`，因此旧的 `dsh plugin add github:lninghaha/dsh-grok-build` 仍会安装更名后的包。第一次公开 npm / GitHub Release 是 **`0.4.1`**。当前版本是 **`0.8.5`**（`dsh plugin --profile web add dsh-coding-subscription-oauth@0.8.5`），精确验证 DSH **`0.3.0-rc.2`**。`0.3.0-rc.1` 仅作为未验证 BOM 候选记录。GitHub 与本地 tarball 安装仍然有效。
+正式包名与仓库名是 **`dsh-coding-subscription-oauth`**。旧 GitHub 地址仍指向同一条 `main`，因此旧的 `dsh plugin add github:lninghaha/dsh-grok-build` 仍会安装更名后的包。第一次公开 npm / GitHub Release 是 **`0.4.1`**。当前版本是 **`0.9.0`**（`dsh plugin --profile web add dsh-coding-subscription-oauth@0.9.0`），精确验证 DSH **`0.3.0-rc.2`**。`0.3.0-rc.1` 仅作为未验证 BOM 候选记录。GitHub 与本地 tarball 安装仍然有效。
 
 以下标识保持稳定（无迁移方案前不要改名）：
 
