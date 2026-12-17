@@ -359,3 +359,36 @@ it("follows the default account in the pill after a switch", async () => {
 	const pill = await screen.findByRole("button", { name: /Subscription usage · Claude/u });
 	expect(pill.textContent).toBe("Claude 5h 3% · Wk 41%");
 });
+it("positions the open panel itself, since DSH 0.3 primitives ship no anchoring hook", async () => {
+	stubFetch({
+		[SUBSCRIPTION_USAGE_PATH]: {
+			providers: { claude: { supported: true, accounts: [claudeAccount("acct-work", true, 12, 79)] } },
+		},
+	});
+	render(createElement(SubscriptionUsageBadge, { currentModel: selectsModel("claude-code-oauth", "claude-opus-5-5") }));
+	const pill = await screen.findByRole("button", { name: /Subscription usage · Claude/u });
+	pill.click();
+	const panel = await openPanel();
+	// Measured and placed: no longer the hidden measuring style.
+	await waitFor(() => expect(panel.style.visibility).not.toBe("hidden"));
+	expect(panel.style.position).toBe("fixed");
+	expect(panel.style.top).toMatch(/px$/u);
+	expect(panel.style.left).toMatch(/px$/u);
+});
+
+it("imports only primitives the DSH host exports", async () => {
+	// The jsdom stub mirrors the host's real exports; a named import missing
+	// from it is undefined in the browser and crashes the badge on render.
+	const stub: Record<string, unknown> = await import("@deepseek-ai/dsh-client-ui-primitives");
+	const { readFile } = await import("node:fs/promises");
+	const { join } = await import("node:path");
+	// jsdom gives import.meta.url an http scheme, so resolve from the project root.
+	const source = await readFile(join(process.cwd(), "src/client/SubscriptionUsageBadge.tsx"), "utf8");
+	const named = [...source.matchAll(/import\s*\{([^}]*)\}\s*from\s*"@deepseek-ai\/dsh-client-ui-primitives"/gu)]
+		.flatMap((match) => (match[1] ?? "").split(","))
+		.map((name) => name.trim().replace(/^type\s+/u, ""))
+		.filter((name) => name.length > 0);
+	expect(named.length).toBeGreaterThan(0);
+	for (const name of named) expect(Object.keys(stub)).toContain(name);
+	expect(Object.keys(stub)).not.toContain("useAnchoredPosition");
+});

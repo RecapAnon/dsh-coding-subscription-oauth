@@ -1,5 +1,5 @@
 import * as primitives from "@deepseek-ai/dsh-client-ui-primitives";
-import { useAnchoredPosition, useDismissOnOutsidePointer } from "@deepseek-ai/dsh-client-ui-primitives";
+import { useDismissOnOutsidePointer } from "@deepseek-ai/dsh-client-ui-primitives";
 import { type ComponentType, type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { isRecord, jsonRequest } from "./api.ts";
@@ -19,6 +19,7 @@ import {
 	usageWindowRows,
 	usedPercentText,
 } from "./usage-display.ts";
+import { useAnchoredPanelPosition } from "./useAnchoredPanel.ts";
 
 export type IconComponent = ComponentType<{ style?: CSSProperties }>;
 
@@ -266,14 +267,9 @@ export function SubscriptionUsageBadge({ currentModel, t }: SubscriptionUsageBad
 		};
 	}, [currentModel]);
 
-	const pos = useAnchoredPosition({
-		open,
-		anchorRef: rootRef,
-		panelRef,
-		side: "top",
-		gap: PANEL_GAP,
-		margin: PANEL_MARGIN,
-	});
+	// DSH 0.3 primitives have no anchoring hook; calling the missing export crashed
+	// the badge on its first render, which retired it from the composer dock.
+	const pos = useAnchoredPanelPosition({ open, anchorRef: rootRef, panelRef, gap: PANEL_GAP, margin: PANEL_MARGIN });
 	useDismissOnOutsidePointer(rootRef, open, setOpen, panelRef);
 
 	useEffect(() => {

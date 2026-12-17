@@ -1,18 +1,7 @@
 declare module "@deepseek-ai/dsh-client-ui-primitives" {
-	import type { ComponentType, CSSProperties, RefObject, SVGProps } from "react";
+	import type { ComponentType, RefObject, SVGProps } from "react";
 
-	export interface AnchoredPositionOptions {
-		open: boolean;
-		anchorRef: RefObject<HTMLElement | null>;
-		panelRef: RefObject<HTMLElement | null>;
-		side?: "top" | "bottom";
-		align?: "start" | "end";
-		gap: number;
-		margin: number;
-	}
-
-	export function useAnchoredPosition(options: AnchoredPositionOptions): CSSProperties | null;
-
+	// Only what DSH 0.3.0-rc.2 really exports; it has no anchoring hook.
 	export function useDismissOnOutsidePointer(
 		root: RefObject<HTMLElement | null>,
 		open: boolean,
