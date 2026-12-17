@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,6 +7,7 @@ import type { Context } from "@deepseek-ai/cordis";
 import { afterEach, describe, expect, it } from "vitest";
 import {
 	CODING_OAUTH_ACCOUNTS_REMOVE_PATH,
+	CODING_OAUTH_ACCOUNTS_RENAME_PATH,
 	CODING_OAUTH_ACCOUNTS_SET_ACTIVE_PATH,
 	CODING_OAUTH_LOGIN_PATH,
 	CODING_OAUTH_STATUS_PATH,
@@ -335,5 +336,201 @@ describe("OAuth route registrar atomic setup", () => {
 		registerCodingOAuthRoutes(context, unusedSession(), []);
 		expect(routes.has(CODING_OAUTH_ACCOUNTS_SET_ACTIVE_PATH)).toBe(true);
 		expect(routes.has(CODING_OAUTH_ACCOUNTS_REMOVE_PATH)).toBe(true);
+	});
+});
+
+describe("Coding OAuth account rename route", () => {
+	const secretAccess = "sk-ant-oat01-renameaccesssecretvalue";
+	const secretRefresh = "renamerefreshsecretvalue0123456789";
+
+	async function renameFixture(ownerRequestPolicy?: OwnerRequestPolicy): Promise<{
+		rename: RegisteredRoute["handler"];
+		status: RegisteredRoute["handler"];
+		claude: OAuthCredentialFileStore;
+		grok: GrokBuildCredentialStore;
+		claudePath: string;
+	}> {
+		const directory = await mkdtemp(join(tmpdir(), "dsh-coding-oauth-rename-"));
+		temporaryDirectories.push(directory);
+		const { routes, context } = createAuthRouteContext();
+		const stores = new Map<string, OAuthCredentialFileStore>();
+		const subscriptions = OAUTH_PROVIDER_DEFINITIONS.map((definition) => {
+			const store = new OAuthCredentialFileStore(
+				definition.nativeProviderId,
+				join(directory, definition.authFilename),
+				definition.route,
+			);
+			stores.set(definition.slug, store);
+			return new OAuthProviderSession(definition, undefined, store, join(directory, definition.modelsCacheFilename));
+		});
+		const grok = new GrokBuildCredentialStore(join(directory, "grok-auth.json"));
+		registerCodingOAuthRoutes(context, new GrokBuildSession(grok), subscriptions, ownerRequestPolicy);
+		const claude = stores.get("claude");
+		const rename = routes.get(CODING_OAUTH_ACCOUNTS_RENAME_PATH);
+		const status = routes.get(CODING_OAUTH_STATUS_PATH);
+		if (claude === undefined || rename === undefined || status === undefined) throw new Error("fixture incomplete");
+		const credential = {
+			type: "oauth" as const,
+			access: secretAccess,
+			refresh: secretRefresh,
+			expires: Date.now() + 3_600_000,
+		};
+		await claude.upsertAccount({ id: "acct-0000000000000001", credential, makeActive: true });
+		await claude.upsertAccount({ id: "acct-0000000000000002", credential });
+		await grok.upsertAccount({ id: "grok-user", credential, makeActive: true });
+		return {
+			rename,
+			status,
+			claude,
+			grok,
+			claudePath: join(directory, OAUTH_PROVIDER_DEFINITIONS.find((d) => d.slug === "claude")!.authFilename),
+		};
+	}
+
+	async function call(
+		handler: RegisteredRoute["handler"],
+		body: unknown,
+		headers: IncomingMessage["headers"] = {},
+		method = "POST",
+	): Promise<{ status: number; json: Record<string, unknown>; text: string }> {
+		const response = new TestResponse();
+		await handler(
+			request(typeof body === "string" ? body : JSON.stringify(body), headers, method),
+			response as unknown as ServerResponse,
+		);
+		return { status: response.status, json: JSON.parse(response.body) as Record<string, unknown>, text: response.body };
+	}
+
+	it("registers the rename route next to set-active and remove", () => {
+		const { routes, context } = createAuthRouteContext();
+		registerCodingOAuthRoutes(context, unusedSession(), []);
+		expect(routes.has(CODING_OAUTH_ACCOUNTS_RENAME_PATH)).toBe(true);
+	});
+
+	it("renames a Claude account, returns the token-free summary and keeps the default", async () => {
+		const { rename, status, claude } = await renameFixture();
+		const result = await call(rename, { provider: "claude", accountId: "acct-0000000000000002", label: "  Personal " });
+		expect(result.status).toBe(200);
+		expect(result.json.account).toEqual({
+			id: "acct-0000000000000002",
+			label: "Personal",
+			expires: expect.any(Number),
+		});
+		const providers = result.json.providers as Record<string, { accounts: unknown[]; activeAccountId: string }>;
+		expect(providers.claude?.activeAccountId).toBe("acct-0000000000000001");
+		expect(providers.claude?.accounts).toContainEqual(expect.objectContaining({ label: "Personal" }));
+		expect(await claude.getActiveAccountId()).toBe("acct-0000000000000001");
+		const statusResult = await call(status, "", {}, "GET");
+		for (const text of [result.text, statusResult.text]) {
+			expect(text).not.toContain(secretAccess);
+			expect(text).not.toContain(secretRefresh);
+			expect(text).not.toMatch(/"access"|"refresh"|sk-ant-oat/u);
+		}
+	});
+
+	it("renames a Grok account through the same route", async () => {
+		const { rename, grok } = await renameFixture();
+		const result = await call(rename, { provider: "grok", accountId: "grok-user", label: "Team" });
+		expect(result.status).toBe(200);
+		expect(await grok.listAccounts()).toEqual([expect.objectContaining({ id: "grok-user", label: "Team" })]);
+	});
+
+	it("clears the label when the trimmed label is empty", async () => {
+		const { rename, claude } = await renameFixture();
+		await call(rename, { provider: "claude", accountId: "acct-0000000000000002", label: "Personal" });
+		const result = await call(rename, { provider: "claude", accountId: "acct-0000000000000002", label: "  " });
+		expect(result.status).toBe(200);
+		expect(result.json.account).toEqual({ id: "acct-0000000000000002", expires: expect.any(Number) });
+		expect((await claude.listAccounts()).some((account) => account.label !== undefined)).toBe(false);
+	});
+
+	for (const [name, body, pattern] of [
+		["too long", { provider: "claude", accountId: "acct-0000000000000002", label: "x".repeat(65) }, /at most 64/u],
+		["control characters", { provider: "claude", accountId: "acct-0000000000000002", label: "a\u0007b" }, /control/u],
+		[
+			"non-string label",
+			{ provider: "claude", accountId: "acct-0000000000000002", label: 7 },
+			/label must be a string/u,
+		],
+		["missing label", { provider: "claude", accountId: "acct-0000000000000002" }, /label must be a string/u],
+		["missing accountId", { provider: "claude", label: "Work" }, /accountId/u],
+		[
+			"unknown provider",
+			{ provider: "provider-a", accountId: "acct-0000000000000002", label: "Work" },
+			/provider must be/u,
+		],
+		["array body", [], /request body must be an object/u],
+	] as const) {
+		it(`rejects ${name} with 400 and leaves the file unchanged`, async () => {
+			const { rename, claudePath } = await renameFixture();
+			const before = await readFile(claudePath, "utf8");
+			const result = await call(rename, body);
+			expect(result.status).toBe(400);
+			expect(String(result.json.error)).toMatch(pattern);
+			expect(await readFile(claudePath, "utf8")).toBe(before);
+		});
+	}
+
+	it("returns 404 for an unknown account and for an account of another provider", async () => {
+		const { rename } = await renameFixture();
+		const unknown = await call(rename, { provider: "claude", accountId: "acct-ffffffffffffffff", label: "Work" });
+		expect(unknown.status).toBe(404);
+		const wrongProvider = await call(rename, { provider: "codex", accountId: "acct-0000000000000002", label: "Work" });
+		expect(wrongProvider.status).toBe(404);
+		expect(wrongProvider.text).not.toContain(secretAccess);
+	});
+
+	it("rejects malformed JSON, oversized bodies and non-POST methods", async () => {
+		const { rename } = await renameFixture();
+		expect((await call(rename, "{not-json")).status).toBe(400);
+		const oversized = await call(rename, "", { "content-length": String(64 * 1024 + 1) });
+		expect(oversized.status).toBe(413);
+		expect(oversized.json).toEqual({ error: "request body is too large" });
+		const streamed = await call(rename, {
+			provider: "claude",
+			accountId: "acct-0000000000000002",
+			label: "x".repeat(64 * 1024),
+		});
+		expect(streamed.status).toBe(413);
+		expect((await call(rename, "", {}, "GET")).status).toBe(405);
+	});
+
+	it("enforces the owner request policy before reading the body", async () => {
+		const { rename, claude } = await renameFixture();
+		const crossSite = await call(
+			rename,
+			{ provider: "claude", accountId: "acct-0000000000000002", label: "Evil" },
+			{ "sec-fetch-site": "cross-site" },
+		);
+		expect(crossSite.status).toBe(403);
+		const foreignOrigin = await call(
+			rename,
+			{ provider: "claude", accountId: "acct-0000000000000002", label: "Evil" },
+			{ origin: "https://example.com" },
+		);
+		expect(foreignOrigin.status).toBe(403);
+		const proxied = await renameFixture(
+			createOwnerRequestPolicy({
+				trustedProxy: {
+					peers: ["10.0.0.8"],
+					origins: ["https://dsh.example.test"],
+					ownerProof: "owner-proof-secret",
+					csrfToken: "csrf-proof-secret",
+				},
+			}),
+		);
+		const response = new TestResponse();
+		await proxied.rename(
+			request(
+				JSON.stringify({ provider: "claude", accountId: "acct-0000000000000002", label: "Evil" }),
+				{ host: "dsh.example.test", origin: "https://dsh.example.test", "sec-fetch-site": "same-origin" },
+				"POST",
+				"10.0.0.8",
+			),
+			response as unknown as ServerResponse,
+		);
+		expect(response.status).toBe(403);
+		expect((await claude.listAccounts()).some((account) => account.label === "Evil")).toBe(false);
+		expect((await proxied.claude.listAccounts()).some((account) => account.label === "Evil")).toBe(false);
 	});
 });

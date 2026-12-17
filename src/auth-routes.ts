@@ -1,4 +1,3 @@
-import type { LoginPersistOptions } from "./store.ts";
 /** Same-origin Web settings routes for Grok Build OAuth. */
 
 import type { ServerResponse } from "node:http";
@@ -15,6 +14,7 @@ import { readJsonRequest, requestErrorStatus } from "./http-json.ts";
 import {
 	ANTIGRAVITY_ROUTE,
 	CODING_OAUTH_ACCOUNTS_REMOVE_PATH,
+	CODING_OAUTH_ACCOUNTS_RENAME_PATH,
 	CODING_OAUTH_ACCOUNTS_SET_ACTIVE_PATH,
 	CODING_OAUTH_LOGIN_CANCEL_PATH,
 	CODING_OAUTH_LOGIN_CODE_PATH,
@@ -38,12 +38,18 @@ import type { SubscriptionLoginMethod } from "./oauth-providers.ts";
 import type { OAuthProviderSession } from "./oauth-session.ts";
 import { safeMessage } from "./redact.ts";
 import type { GrokBuildSession } from "./session.ts";
-import type { AccountSummary, OAuthCredentialFileStore } from "./store.ts";
+import {
+	AccountOperationError,
+	type AccountSummary,
+	type LoginPersistOptions,
+	type OAuthCredentialFileStore,
+} from "./store.ts";
 import { LOOPBACK_OWNER_REQUEST_POLICY, type OwnerAccessMode, type OwnerRequestPolicy } from "./web-origin.ts";
 import { registerWebRouteSetupAtomically } from "./web-routes.ts";
 
 export {
 	CODING_OAUTH_ACCOUNTS_REMOVE_PATH,
+	CODING_OAUTH_ACCOUNTS_RENAME_PATH,
 	CODING_OAUTH_ACCOUNTS_SET_ACTIVE_PATH,
 	CODING_OAUTH_LOGIN_CANCEL_PATH,
 	CODING_OAUTH_LOGIN_CODE_PATH,
@@ -234,6 +240,13 @@ export class GrokBuildWebAuth {
 		await this.session.logout();
 		this.state = { status: "signed-out", grokImportAvailable: await grokImportAvailable() };
 		this.challenge = undefined;
+	}
+
+	/** Label-only change: no credential or default-account change, so no catalog refresh. */
+	async renameAccount(id: string, label: string): Promise<AccountSummary> {
+		const account = await this.session.store.renameAccount(id, label);
+		if (this.operation === undefined) this.state = await this.readStoredStatus();
+		return account;
 	}
 
 	async dispose(): Promise<void> {
@@ -515,6 +528,13 @@ export class SubscriptionWebAuth {
 		await this.session.store.removeAccount(id);
 		this.session.notifyCredentialChange();
 		this.state = await this.readStoredStatus();
+	}
+
+	/** Label-only change: no credential or default-account change, so no catalog refresh. */
+	async renameAccount(id: string, label: string): Promise<AccountSummary> {
+		const account = await this.session.store.renameAccount(id, label);
+		if (this.operation === undefined) this.state = await this.readStoredStatus();
+		return account;
 	}
 
 	async signOut(): Promise<void> {
@@ -831,6 +851,15 @@ function providerSlug(body: unknown): CodingOAuthProviderSlug {
 	throw new Error("provider must be one of grok, codex, kimi, or claude");
 }
 
+/** Status for account-rename failures: body/label problems are 4xx, storage failures stay 500. */
+function accountRenameErrorStatus(error: unknown): number {
+	if (error instanceof AccountOperationError) {
+		if (error.code === "account-label-invalid") return 400;
+		if (error.code === "account-not-found") return 404;
+	}
+	return requestErrorStatus(error, 500);
+}
+
 /** Register the unified Coding OAuth API plus the compatibility Grok routes. */
 export function registerCodingOAuthRoutes(
 	ctx: Context,
@@ -1061,6 +1090,39 @@ export function registerCodingOAuthRoutes(
 						json(res, 200, await allStatus(decision.accessMode));
 					} catch (error: unknown) {
 						json(res, requestErrorStatus(error, 500), { error: safeMessage(error) });
+					}
+				},
+			}),
+			webServer.register({
+				kind: "exact",
+				path: CODING_OAUTH_ACCOUNTS_RENAME_PATH,
+				handler: async (req, res) => {
+					if (req.method !== "POST") return json(res, 405, { error: "method not allowed" });
+					const decision = ownerRequestPolicy.authorize(req);
+					if (!decision.authorized || decision.accessMode === undefined) return json(res, 403, { error: "forbidden" });
+					try {
+						const raw = await readJsonRequest(req);
+						let body: Record<string, unknown>;
+						let slug: CodingOAuthProviderSlug;
+						try {
+							body = recordBody(raw);
+							slug = providerSlug(body);
+						} catch (error: unknown) {
+							return json(res, 400, { error: safeMessage(error) });
+						}
+						const accountId = body["accountId"];
+						if (typeof accountId !== "string" || accountId.trim().length === 0) {
+							return json(res, 400, { error: "accountId must be a non-empty string" });
+						}
+						const label = body["label"];
+						if (typeof label !== "string") return json(res, 400, { error: "label must be a string" });
+						const account =
+							slug === "grok"
+								? await grok.renameAccount(accountId, label)
+								: await subscription(slug).renameAccount(accountId, label);
+						json(res, 200, { ...(await allStatus(decision.accessMode)), account });
+					} catch (error: unknown) {
+						json(res, accountRenameErrorStatus(error), { error: safeMessage(error) });
 					}
 				},
 			}),

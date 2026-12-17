@@ -19,8 +19,11 @@ const AUTH_FORMAT_VERSION_V1 = 1 as const;
 /** Operator-owned account hard cap (Settings + store). Aligned with Hub. */
 export const OAUTH_MAX_ACCOUNTS = 8;
 const MAX_ACCOUNTS = OAUTH_MAX_ACCOUNTS;
+/** Longest operator-chosen account label, counted in Unicode code points after trimming. */
+export const OAUTH_ACCOUNT_LABEL_MAX_LENGTH = 64;
 const LEGACY_ACCOUNT_ID = "legacy";
 const ACCOUNT_ID_PATTERN = /^[A-Za-z0-9._:@+-]+$/u;
+const CONTROL_CHARACTER_PATTERN = /\p{Cc}/u;
 const UNCHANGED = Symbol("unchanged");
 
 /** How a login or import writes into the multi-account document. */
@@ -74,6 +77,29 @@ export interface AccountSummary {
 
 export function isValidAccountId(value: unknown): value is AccountId {
 	return typeof value === "string" && value.length > 0 && value.length <= 128 && ACCOUNT_ID_PATTERN.test(value);
+}
+
+/**
+ * Normalize an operator-chosen account label. The label is trimmed; an empty
+ * result clears the label (`undefined`). Control characters are rejected even
+ * at the edges, so a stray newline is never silently dropped.
+ */
+export function normalizeAccountLabel(value: unknown): string | undefined {
+	if (typeof value !== "string") {
+		throw new AccountOperationError("account-label-invalid", "label must be a string");
+	}
+	if (CONTROL_CHARACTER_PATTERN.test(value)) {
+		throw new AccountOperationError("account-label-invalid", "label must not contain control characters");
+	}
+	const trimmed = value.trim();
+	if (trimmed.length === 0) return undefined;
+	if ([...trimmed].length > OAUTH_ACCOUNT_LABEL_MAX_LENGTH) {
+		throw new AccountOperationError(
+			"account-label-invalid",
+			`label must be at most ${String(OAUTH_ACCOUNT_LABEL_MAX_LENGTH)} characters`,
+		);
+	}
+	return trimmed;
 }
 
 function parseOAuthCredential(raw: unknown, filename: string, label: string): OAuthCredential {
@@ -738,6 +764,39 @@ export class OAuthCredentialFileStore implements CredentialStore {
 				accounts,
 			};
 		});
+	}
+
+	/**
+	 * Set or clear the operator label of one stored account under the file lock.
+	 * Only the existing optional `label` field changes; credentials, createdAt and
+	 * activeAccountId are preserved. Returns the token-free summary.
+	 */
+	async renameAccount(id: string, label: unknown): Promise<AccountSummary> {
+		const next = normalizeAccountLabel(label);
+		const notFound = (): AccountOperationError =>
+			new AccountOperationError("account-not-found", "Account is not stored; refresh the account list");
+		if (!isValidAccountId(id)) throw notFound();
+		const document = await this.mutateDocument({ allowUnreadable: false }, async (current) => {
+			const index = current?.accounts.findIndex((account) => account.id === id) ?? -1;
+			const existing = index < 0 ? undefined : current?.accounts[index];
+			if (current === undefined || existing === undefined) throw notFound();
+			if (existing.label === next) return UNCHANGED;
+			const accounts = current.accounts.map(cloneAccount);
+			accounts[index] = {
+				id: existing.id,
+				...(next === undefined ? {} : { label: next }),
+				credential: cloneCredential(existing.credential),
+				createdAt: existing.createdAt,
+			};
+			return {
+				version: AUTH_FORMAT_VERSION,
+				activeAccountId: current.activeAccountId,
+				accounts,
+			};
+		});
+		const account = document?.accounts.find((entry) => entry.id === id);
+		if (account === undefined) throw notFound();
+		return summarizeAccount(account);
 	}
 
 	async removeAccount(id: string): Promise<void> {

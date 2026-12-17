@@ -39,6 +39,12 @@ function fakeSession(login: (interaction: AuthInteraction) => Promise<Credential
 			removeAccount: async () => {
 				authenticated = false;
 			},
+			renameAccount: async (id: string, label: string) => {
+				const account = accounts.find((entry) => entry.id === id);
+				if (account === undefined) throw new Error(`account "${id}" is not stored`);
+				Object.assign(account, { label: label.trim() });
+				return { ...account };
+			},
 		},
 		notifyCredentialChange: () => {},
 		login: async (interaction: AuthInteraction) => {
@@ -144,5 +150,37 @@ describe("SubscriptionWebAuth", () => {
 		const auth = new SubscriptionWebAuth(fakeSession(async () => credential));
 		await expect(auth.signIn("pkce" as never)).rejects.toThrow(/not supported/);
 		await auth.dispose();
+	});
+});
+
+describe("SubscriptionWebAuth account rename", () => {
+	it("returns the token-free summary and refreshes the signed-in status", async () => {
+		const auth = new SubscriptionWebAuth(fakeSession(async () => credential));
+		await auth.signIn("browser").catch(() => undefined);
+		await waitImmediate();
+		const summary = await auth.renameAccount("acct-1", "Work");
+		expect(summary).toEqual({ id: "acct-1", label: "Work", expires: credential.expires, accountId: "user-1" });
+		const status = await auth.status();
+		expect(status.status).toBe("signed-in");
+		if (status.status === "signed-in") expect(status.accounts[0]?.label).toBe("Work");
+		expect(JSON.stringify(status)).not.toMatch(/secret-access|secret-refresh/u);
+	});
+
+	it("does not replace a pending sign-in state while renaming", async () => {
+		const session = fakeSession(async (interaction) => {
+			interaction.notify({ type: "auth_url", url: "https://auth.example/authorize" });
+			await new Promise<void>((_resolve, reject) => {
+				interaction.signal?.addEventListener("abort", () => reject(interaction.signal?.reason), { once: true });
+			});
+			return credential;
+		});
+		(session as unknown as { status(): Promise<{ authenticated: boolean }> }).status = async () => ({
+			authenticated: true,
+		});
+		const auth = new SubscriptionWebAuth(session);
+		await auth.signIn("browser");
+		await auth.renameAccount("acct-1", "Work").catch(() => undefined);
+		expect((await auth.status()).status).toBe("signing-in");
+		await auth.cancel();
 	});
 });

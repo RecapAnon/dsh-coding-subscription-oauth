@@ -7,6 +7,8 @@ import { CODEX_PI_PROVIDER, XAI_PI_PROVIDER } from "../src/ids.ts";
 import { OAUTH_SOURCE_MAX_BYTES } from "../src/oauth-sources.ts";
 import {
 	GrokBuildCredentialStore,
+	normalizeAccountLabel,
+	OAUTH_ACCOUNT_LABEL_MAX_LENGTH,
 	OAUTH_MAX_ACCOUNTS,
 	OAuthCredentialFileStore,
 	oauthCredentialPath,
@@ -626,5 +628,115 @@ describe("OAuthCredentialFileStore AuthDocument v2", () => {
 		await store.delete("test-provider");
 		expect(await store.listAccounts()).toEqual([]);
 		await expect(readFile(path, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+	});
+});
+
+describe("OAuthCredentialFileStore account labels", () => {
+	async function twoAccountStore(): Promise<{ store: OAuthCredentialFileStore; path: string }> {
+		const directory = await mkdtemp(join(tmpdir(), "sub-oauth-store-label-"));
+		const path = join(directory, "provider.json");
+		files.push(path);
+		const store = new OAuthCredentialFileStore("test-provider", path, "test-oauth");
+		await store.upsertAccount({
+			id: "acct-a",
+			credential: oauthCredential({ access: "access-a", refresh: "refresh-a" }),
+			makeActive: true,
+		});
+		await store.upsertAccount({
+			id: "acct-b",
+			credential: oauthCredential({ access: "access-b", refresh: "refresh-b" }),
+		});
+		return { store, path };
+	}
+
+	it("normalizes labels: trims, clears when empty, and enforces 1-64 code points", () => {
+		expect(normalizeAccountLabel("  Work  ")).toBe("Work");
+		expect(normalizeAccountLabel("")).toBeUndefined();
+		expect(normalizeAccountLabel("   ")).toBeUndefined();
+		expect(normalizeAccountLabel("x".repeat(OAUTH_ACCOUNT_LABEL_MAX_LENGTH))).toHaveLength(64);
+		expect(normalizeAccountLabel("\u{1F600}".repeat(64))).toBe("\u{1F600}".repeat(64));
+		expect(() => normalizeAccountLabel("x".repeat(65))).toThrow(/at most 64 characters/u);
+		expect(() => normalizeAccountLabel("\u{1F600}".repeat(65))).toThrow(/at most 64 characters/u);
+		for (const value of ["line\nbreak", "tab\there", "bell\u0007", "trailing\n", "\u007f", "c1\u0085"]) {
+			expect(() => normalizeAccountLabel(value)).toThrow(/control characters/u);
+		}
+		for (const value of [undefined, null, 42, ["Work"], { label: "Work" }]) {
+			expect(() => normalizeAccountLabel(value)).toThrow(/must be a string/u);
+		}
+		expect(() => normalizeAccountLabel(1)).toThrow(expect.objectContaining({ code: "account-label-invalid" }));
+	});
+
+	it("renames one account under lock without touching credentials or the default", async () => {
+		const { store, path } = await twoAccountStore();
+		const before = JSON.parse(await readFile(path, "utf8")) as {
+			accounts: Array<{ id: string; createdAt: number; credential: OAuthCredential }>;
+		};
+
+		const summary = await store.renameAccount("acct-b", "  Personal  ");
+
+		expect(summary).toEqual({ id: "acct-b", label: "Personal", expires: expect.any(Number) });
+		expect(JSON.stringify(summary)).not.toMatch(/access-|refresh-/u);
+		expect(await store.getActiveAccountId()).toBe("acct-a");
+		expect(await store.read("test-provider")).toMatchObject({ access: "access-a" });
+		const after = JSON.parse(await readFile(path, "utf8")) as {
+			accounts: Array<{ id: string; label?: string; createdAt: number; credential: OAuthCredential }>;
+		};
+		expect(after.accounts.map((account) => account.label)).toEqual([undefined, "Personal"]);
+		expect(after.accounts.map(({ label: _label, ...rest }) => rest)).toEqual(before.accounts);
+	});
+
+	it("persists labels in the unchanged v2 schema and keeps them through credential writes", async () => {
+		const { store, path } = await twoAccountStore();
+		await store.renameAccount("acct-a", "Work");
+		await store.modify("test-provider", async (current) =>
+			current?.type === "oauth" ? { ...current, access: "access-a-refreshed" } : undefined,
+		);
+		await store.persistLoginCredential(oauthCredential({ access: "access-c", refresh: "refresh-c" }), { mode: "add" });
+
+		const onDisk = JSON.parse(await readFile(path, "utf8")) as Record<string, unknown> & {
+			accounts: Array<Record<string, unknown>>;
+		};
+		expect(Object.keys(onDisk).sort()).toEqual(["accounts", "activeAccountId", "version"]);
+		expect(onDisk.version).toBe(2);
+		for (const account of onDisk.accounts) {
+			expect(Object.keys(account).every((key) => ["id", "label", "credential", "createdAt"].includes(key))).toBe(true);
+		}
+		const reopened = new OAuthCredentialFileStore("test-provider", path, "test-oauth");
+		expect(await reopened.listAccounts()).toEqual([
+			{ id: "acct-a", label: "Work", expires: expect.any(Number) },
+			{ id: "acct-b", expires: expect.any(Number) },
+			{ id: expect.stringMatching(/^acct-[0-9a-f]{16}$/u), expires: expect.any(Number) },
+		]);
+		expect(await reopened.read("test-provider")).toMatchObject({ access: "access-a-refreshed" });
+	});
+
+	it("clears a label with an empty or whitespace-only value", async () => {
+		const { store, path } = await twoAccountStore();
+		await store.renameAccount("acct-b", "Personal");
+		expect(await store.renameAccount("acct-b", "   ")).toEqual({ id: "acct-b", expires: expect.any(Number) });
+		const onDisk = JSON.parse(await readFile(path, "utf8")) as { accounts: Array<Record<string, unknown>> };
+		expect(onDisk.accounts.some((account) => "label" in account)).toBe(false);
+		expect(await store.renameAccount("acct-b", "")).toEqual({ id: "acct-b", expires: expect.any(Number) });
+	});
+
+	it("rejects invalid labels and unknown accounts without writing", async () => {
+		const { store, path } = await twoAccountStore();
+		const before = await readFile(path, "utf8");
+		await expect(store.renameAccount("acct-b", "x".repeat(65))).rejects.toMatchObject({
+			code: "account-label-invalid",
+		});
+		await expect(store.renameAccount("acct-b", "bad\u0000label")).rejects.toMatchObject({
+			code: "account-label-invalid",
+		});
+		await expect(store.renameAccount("acct-missing", "Work")).rejects.toMatchObject({ code: "account-not-found" });
+		await expect(store.renameAccount("has spaces", "Work")).rejects.toMatchObject({ code: "account-not-found" });
+		expect(await readFile(path, "utf8")).toBe(before);
+	});
+
+	it("reports account-not-found when nothing is stored", async () => {
+		const directory = await mkdtemp(join(tmpdir(), "sub-oauth-store-label-empty-"));
+		const store = new OAuthCredentialFileStore("test-provider", join(directory, "provider.json"), "test-oauth");
+		await expect(store.renameAccount("acct-a", "Work")).rejects.toMatchObject({ code: "account-not-found" });
+		await expect(readFile(join(directory, "provider.json"), "utf8")).rejects.toMatchObject({ code: "ENOENT" });
 	});
 });

@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
-import { OAuthCredentialFileStore } from "../src/store.ts";
+import { OAUTH_MAX_ACCOUNTS, OAuthCredentialFileStore } from "../src/store.ts";
 
 const dirs: string[] = [];
 afterEach(async () => {
@@ -83,4 +83,41 @@ it("requires explicit confirmation when the provider does not disclose identity"
 	});
 	await store.persistLoginCredential(unknown, { ...intent, confirmOverwrite: true });
 	expect(await store.getActiveAccountId()).toBe("a");
+});
+
+it("adding a Claude-style account without identity appends a new id and keeps the default", async () => {
+	const store = await fixture();
+	const { accountId: _a, ...anonymousB } = credential("b");
+	const { accountId: _c, ...anonymousC } = credential("c");
+	await store.runLoginPersist({ mode: "add" }, () => store.modify("test-provider", async () => anonymousB));
+	await store.runLoginPersist({ mode: "add" }, () => store.modify("test-provider", async () => anonymousC));
+	const accounts = await store.listAccounts();
+	expect(accounts.map((account) => account.id)).toEqual([
+		"a",
+		expect.stringMatching(/^acct-[0-9a-f]{16}$/u),
+		expect.stringMatching(/^acct-[0-9a-f]{16}$/u),
+	]);
+	expect(new Set(accounts.map((account) => account.id)).size).toBe(3);
+	expect(await store.getActiveAccountId()).toBe("a");
+	expect(await store.read("test-provider")).toEqual(credential("a"));
+});
+it("adding at the account cap fails without changing stored accounts or the default", async () => {
+	const store = await fixture();
+	for (let index = 2; index <= OAUTH_MAX_ACCOUNTS; index += 1) {
+		await store.persistLoginCredential(credential(`id-${String(index)}`), { mode: "add" });
+	}
+	expect(await store.listAccounts()).toHaveLength(OAUTH_MAX_ACCOUNTS);
+	await expect(store.persistLoginCredential(credential("overflow"), { mode: "add" })).rejects.toThrow(
+		/at most 8 accounts/u,
+	);
+	expect(await store.listAccounts()).toHaveLength(OAUTH_MAX_ACCOUNTS);
+	expect(await store.getActiveAccountId()).toBe("a");
+});
+it("a label survives re-authorization of the same account", async () => {
+	const store = await fixture();
+	await store.renameAccount("a", "Work");
+	const intent = await store.prepareLoginPersist({ mode: "reauthorize", targetAccountId: "a" });
+	await store.persistLoginCredential(credential("a", "renewed-a"), intent);
+	expect(await store.listAccounts()).toEqual([{ id: "a", label: "Work", expires: 2_000_000_000_000, accountId: "a" }]);
+	expect(await store.read("test-provider")).toEqual(credential("a", "renewed-a"));
 });
