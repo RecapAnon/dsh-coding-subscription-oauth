@@ -9,6 +9,7 @@ import {
 	createSessionGatewayBackend,
 	type GatewayBackend,
 	GatewayRequestError,
+	gatewayErrorEnvelope,
 } from "../src/gateway-backend.ts";
 import { randomGatewayPort, resolveGatewayConfig } from "../src/gateway-config.ts";
 import { closeGateway, createGatewayHttpServer, listenGateway } from "../src/gateway-http.ts";
@@ -134,6 +135,91 @@ describe("assistant replay placeholders", () => {
 });
 
 describe("session gateway backend", () => {
+	function backendWithEvents(events: readonly Record<string, unknown>[]): GatewayBackend {
+		const model = { id: "kimi-k2.5" };
+		const subscription = {
+			definition: { route: "kimi-code-oauth" },
+			status: async () => ({ authenticated: true }),
+			visibleModels: () => [model],
+			models: {
+				streamSimple: async function* () {
+					for (const event of events) yield event;
+				},
+			},
+		};
+		const grok = { models: { getAuth: async () => undefined }, visibleModels: () => [] };
+		return createSessionGatewayBackend(grok as never, [subscription] as never);
+	}
+
+	async function captureProviderError(events: readonly Record<string, unknown>[]): Promise<unknown> {
+		const backend = backendWithEvents(events);
+		try {
+			for await (const part of backend.stream({
+				model: "kimi-k2.5",
+				messages: [{ role: "user", content: "hi" }],
+			})) {
+				void part;
+			}
+		} catch (error) {
+			return error;
+		}
+		throw new Error("Expected the provider stream to fail");
+	}
+
+	it.each([{ reason: "error" }, { reason: "aborted" }])(
+		"surfaces the current nested provider error for reason $reason",
+		async ({ reason }) => {
+			const error = await captureProviderError([
+				{ type: "error", reason, error: { errorMessage: "specific provider failure" } },
+			]);
+			expect(error).toBeInstanceOf(GatewayRequestError);
+			expect(error).toMatchObject({
+				status: 502,
+				code: "upstream_error",
+				message: "specific provider failure",
+			});
+		},
+	);
+
+	it("surfaces the legacy top-level provider error", async () => {
+		const error = await captureProviderError([
+			{ type: "error", reason: "error", errorMessage: "legacy provider failure" },
+		]);
+		expect(error).toBeInstanceOf(GatewayRequestError);
+		expect(error).toMatchObject({ status: 502, code: "upstream_error", message: "legacy provider failure" });
+	});
+
+	it("uses the generic message when neither error shape has provider detail", async () => {
+		const error = await captureProviderError([{ type: "error", reason: "aborted", error: {} }]);
+		expect(error).toBeInstanceOf(GatewayRequestError);
+		expect(error).toMatchObject({ status: 502, code: "upstream_error", message: "upstream stream error" });
+	});
+
+	it("prefers nested provider detail and redacts it in the gateway envelope", async () => {
+		const error = await captureProviderError([
+			{
+				type: "error",
+				reason: "error",
+				error: { errorMessage: "provider rejected Bearer provider-secret" },
+				errorMessage: "legacy fallback",
+			},
+		]);
+		expect(error).toBeInstanceOf(GatewayRequestError);
+		const envelope = gatewayErrorEnvelope(error);
+		expect(envelope).toEqual({
+			status: 502,
+			body: {
+				error: {
+					message: "provider rejected Bearer [redacted]",
+					type: "invalid_request_error",
+					code: "upstream_error",
+				},
+			},
+		});
+		expect(JSON.stringify(envelope)).not.toContain("provider-secret");
+		expect(JSON.stringify(envelope)).not.toContain("legacy fallback");
+	});
+
 	it("forwards usage from the provider's terminal message", async () => {
 		const usage = { input: 35, output: 7, cacheRead: 5, cacheWrite: 2, reasoning: 3, totalTokens: 49 };
 		const model = { id: "kimi-k2.5" };

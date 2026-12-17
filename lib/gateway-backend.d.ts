@@ -28,6 +28,11 @@ interface OwnedModel {
     }) => AsyncIterable<{
         type: string;
         delta?: string;
+        /** Current pi-ai error events carry provider details on the assistant message. */
+        error?: {
+            errorMessage?: string;
+        };
+        /** Legacy pi-ai error events exposed provider details at the top level. */
         errorMessage?: string;
         reason?: string;
         toolCall?: {

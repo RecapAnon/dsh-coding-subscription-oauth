@@ -48,6 +48,9 @@ interface OwnedModel {
 	) => AsyncIterable<{
 		type: string;
 		delta?: string;
+		/** Current pi-ai error events carry provider details on the assistant message. */
+		error?: { errorMessage?: string };
+		/** Legacy pi-ai error events exposed provider details at the top level. */
 		errorMessage?: string;
 		reason?: string;
 		toolCall?: { id: string; name: string; arguments?: unknown };
@@ -108,7 +111,8 @@ export function createSessionGatewayBackend(
 					};
 				}
 				if (event.type === "error") {
-					throw new GatewayRequestError(502, "upstream_error", event.errorMessage ?? "upstream stream error");
+					const message = event.error?.errorMessage ?? event.errorMessage ?? "upstream stream error";
+					throw new GatewayRequestError(502, "upstream_error", message);
 				}
 				if (event.type === "done") {
 					const finish =
@@ -276,7 +280,9 @@ export function gatewayErrorEnvelope(error: unknown): {
 	if (error instanceof GatewayRequestError) {
 		return {
 			status: error.status,
-			body: { error: { message: error.message.slice(0, 1000), type: "invalid_request_error", code: error.code } },
+			body: {
+				error: { message: safeMessage(error.message).slice(0, 1000), type: "invalid_request_error", code: error.code },
+			},
 		};
 	}
 	return {
