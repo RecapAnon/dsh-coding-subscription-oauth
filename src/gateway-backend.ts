@@ -9,6 +9,7 @@ import {
 	type GatewayChatMessage,
 	type GatewayCompletionRequest,
 	type GatewayStreamPart,
+	type GatewayTokenUsage,
 	type GatewayTool,
 	isThinkingLevel,
 } from "./gateway-protocol.ts";
@@ -51,6 +52,7 @@ interface OwnedModel {
 		reason?: string;
 		toolCall?: { id: string; name: string; arguments?: unknown };
 		partial?: { content?: readonly { type?: string; id?: string; name?: string }[] };
+		message?: { usage?: GatewayTokenUsage };
 	}>;
 }
 
@@ -111,7 +113,8 @@ export function createSessionGatewayBackend(
 				if (event.type === "done") {
 					const finish =
 						event.reason === "length" ? "length" : usedTools || event.reason === "toolUse" ? "tool_calls" : "stop";
-					yield { type: "done", finish };
+					const usage = event.message?.usage;
+					yield { type: "done", finish, ...(usage === undefined ? {} : { usage }) };
 				}
 			}
 		},

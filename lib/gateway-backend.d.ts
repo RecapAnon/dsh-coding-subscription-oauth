@@ -3,7 +3,7 @@
  * @module dsh-coding-subscription-oauth/gateway-backend
  */
 import type { Api, Context, Message, Model, ThinkingLevel } from "@earendil-works/pi-ai";
-import { type GatewayChatMessage, type GatewayCompletionRequest, type GatewayStreamPart, type GatewayTool } from "./gateway-protocol.js";
+import { type GatewayChatMessage, type GatewayCompletionRequest, type GatewayStreamPart, type GatewayTokenUsage, type GatewayTool } from "./gateway-protocol.js";
 import type { OAuthProviderSession } from "./oauth-session.js";
 import type { GrokBuildSession } from "./session.js";
 export interface GatewayListedModel {
@@ -41,6 +41,9 @@ interface OwnedModel {
                 id?: string;
                 name?: string;
             }[];
+        };
+        message?: {
+            usage?: GatewayTokenUsage;
         };
     }>;
 }

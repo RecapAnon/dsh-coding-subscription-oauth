@@ -127,7 +127,11 @@ describe("session-backed gateway (offline)", () => {
 		);
 		expect(events).toEqual([
 			{ type: "text", text: "fixture answer" },
-			{ type: "done", finish: "stop" },
+			{
+				type: "done",
+				finish: "stop",
+				usage: expect.objectContaining({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 }),
+			},
 		]);
 		expect(transport.fetch).toHaveBeenCalledTimes(1);
 		const request = transport.seen[0]!;

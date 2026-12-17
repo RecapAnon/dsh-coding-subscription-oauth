@@ -4,7 +4,12 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createCodingOAuthGatewayController, startCodingOAuthGateway } from "../src/gateway.ts";
 import { gatewayKeysEqual, generateGatewayApiKey, loadOrCreateGatewayApiKey } from "../src/gateway-auth.ts";
-import { assistantReplay, type GatewayBackend, GatewayRequestError } from "../src/gateway-backend.ts";
+import {
+	assistantReplay,
+	createSessionGatewayBackend,
+	type GatewayBackend,
+	GatewayRequestError,
+} from "../src/gateway-backend.ts";
 import { randomGatewayPort, resolveGatewayConfig } from "../src/gateway-config.ts";
 import { closeGateway, createGatewayHttpServer, listenGateway } from "../src/gateway-http.ts";
 import type { GatewayCompletionRequest, GatewayStreamPart } from "../src/gateway-protocol.ts";
@@ -22,17 +27,18 @@ function mockBackend(): GatewayBackend {
 		{ id: "kimi-k2.5", owned_by: "kimi-code-oauth" },
 		{ id: "claude-opus-4-6", owned_by: "claude-code-oauth" },
 	];
+	const usage = { input: 35, output: 7, cacheRead: 5, cacheWrite: 2, reasoning: 3, totalTokens: 49 };
 	async function* stream(request: GatewayCompletionRequest): AsyncIterable<GatewayStreamPart> {
 		const known = models.some((model) => model.id === request.model);
 		if (!known) throw new GatewayRequestError(404, "model_not_found", "missing");
 		if (request.tools !== undefined && request.tools.length > 0) {
 			yield { type: "tool_call", index: 0, id: "call_1", name: request.tools[0]!.name, arguments: '{"q":"hi"}' };
-			yield { type: "done", finish: "tool_calls" };
+			yield { type: "done", finish: "tool_calls", usage };
 			return;
 		}
 		yield { type: "text", text: "hello" };
 		yield { type: "text", text: " world" };
-		yield { type: "done", finish: "stop" };
+		yield { type: "done", finish: "stop", usage };
 	}
 	return {
 		async listModels() {
@@ -127,6 +133,34 @@ describe("assistant replay placeholders", () => {
 	});
 });
 
+describe("session gateway backend", () => {
+	it("forwards usage from the provider's terminal message", async () => {
+		const usage = { input: 35, output: 7, cacheRead: 5, cacheWrite: 2, reasoning: 3, totalTokens: 49 };
+		const model = { id: "kimi-k2.5" };
+		const subscription = {
+			definition: { route: "kimi-code-oauth" },
+			status: async () => ({ authenticated: true }),
+			visibleModels: () => [model],
+			models: {
+				streamSimple: async function* () {
+					yield { type: "text_delta", delta: "hello" };
+					yield { type: "done", reason: "stop", message: { usage } };
+				},
+			},
+		};
+		const grok = { models: { getAuth: async () => undefined }, visibleModels: () => [] };
+		const backend = createSessionGatewayBackend(grok as never, [subscription] as never);
+		const parts: GatewayStreamPart[] = [];
+		for await (const part of backend.stream({ model: "kimi-k2.5", messages: [{ role: "user", content: "hi" }] })) {
+			parts.push(part);
+		}
+		expect(parts).toEqual([
+			{ type: "text", text: "hello" },
+			{ type: "done", finish: "stop", usage },
+		]);
+	});
+});
+
 describe("gateway HTTP", () => {
 	it("serves healthz without a bearer token", async () => {
 		const port = await listen();
@@ -149,6 +183,41 @@ describe("gateway HTTP", () => {
 		).toBe(401);
 	});
 
+	it.each([
+		{ label: "omitted", stream: undefined },
+		{ label: "false", stream: false },
+	])("returns aggregated chat JSON with provider usage when stream is $label", async ({ stream }) => {
+		const port = await listen();
+		const chat = await request(port, "/v1/chat/completions", {
+			method: "POST",
+			headers: { authorization: "Bearer test-key", "content-type": "application/json" },
+			body: JSON.stringify({
+				model: "kimi-k2.5",
+				messages: [{ role: "user", content: "hi" }],
+				...(stream === undefined ? {} : { stream }),
+			}),
+		});
+		expect(chat.status).toBe(200);
+		expect(chat.headers.get("content-type")).toMatch(/application\/json/);
+		expect(JSON.parse(chat.text)).toMatchObject({
+			object: "chat.completion",
+			choices: [
+				{
+					index: 0,
+					message: { role: "assistant", content: "hello world" },
+					finish_reason: "stop",
+				},
+			],
+			usage: {
+				prompt_tokens: 42,
+				completion_tokens: 7,
+				total_tokens: 49,
+				prompt_tokens_details: { cached_tokens: 5, cache_write_tokens: 2 },
+				completion_tokens_details: { reasoning_tokens: 3 },
+			},
+		});
+	});
+
 	it("lists all signed-in providers and streams chat completions", async () => {
 		const port = await listen();
 		const auth = { authorization: "Bearer test-key" };
@@ -163,7 +232,7 @@ describe("gateway HTTP", () => {
 		const chat = await request(port, "/v1/chat/completions", {
 			method: "POST",
 			headers: { ...auth, "content-type": "application/json" },
-			body: JSON.stringify({ model: "kimi-k2.5", messages: [{ role: "user", content: "hi" }] }),
+			body: JSON.stringify({ model: "kimi-k2.5", messages: [{ role: "user", content: "hi" }], stream: true }),
 		});
 		expect(chat.status).toBe(200);
 		expect(chat.headers.get("content-type")).toMatch(/text\/event-stream/);
@@ -182,6 +251,7 @@ describe("gateway HTTP", () => {
 				model: "grok-4.6",
 				messages: [{ role: "user", content: "hi" }],
 				tools: [{ type: "function", function: { name: "search", parameters: { type: "object" } } }],
+				stream: true,
 			}),
 		});
 		expect(chat.status).toBe(200);

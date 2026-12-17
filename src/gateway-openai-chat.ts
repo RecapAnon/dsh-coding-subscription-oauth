@@ -7,7 +7,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { type GatewayBackend, gatewayErrorEnvelope } from "./gateway-backend.ts";
 import { beginGatewaySse, readGatewayJsonBody, writeGatewayJson } from "./gateway-body.ts";
 import { parseOpenAiChatRequest } from "./gateway-parse.ts";
-import type { GatewayStreamPart } from "./gateway-protocol.ts";
+import type { GatewayStreamPart, GatewayTokenUsage } from "./gateway-protocol.ts";
 
 export async function handleOpenAiChatCompletions(
 	req: IncomingMessage,
@@ -17,7 +17,7 @@ export async function handleOpenAiChatCompletions(
 ): Promise<void> {
 	const payload = parsed ?? (await readGatewayJsonBody(req));
 	const request = parseOpenAiChatRequest(payload);
-	const stream = payload["stream"] !== false;
+	const stream = payload["stream"] === true;
 	const id = `chatcmpl_gateway_${Date.now().toString(36)}`;
 	if (!stream) {
 		const aggregated = await aggregate(backend, request);
@@ -32,6 +32,7 @@ export async function handleOpenAiChatCompletions(
 					finish_reason: aggregated.finish,
 				},
 			],
+			...(aggregated.usage === undefined ? {} : { usage: openAiUsage(aggregated.usage) }),
 		});
 		return;
 	}
@@ -57,22 +58,37 @@ async function aggregate(backend: GatewayBackend, request: ReturnType<typeof par
 	let reasoning = "";
 	const toolCalls: Array<{ id: string; type: "function"; function: { name: string; arguments: string } }> = [];
 	let finish: "stop" | "tool_calls" | "length" = "stop";
+	let usage: GatewayTokenUsage | undefined;
 	for await (const part of backend.stream(request)) {
 		if (part.type === "text") content += part.text;
 		if (part.type === "thinking") reasoning += part.text;
 		if (part.type === "tool_call") {
 			toolCalls.push({ id: part.id, type: "function", function: { name: part.name, arguments: part.arguments } });
 		}
-		if (part.type === "done") finish = part.finish;
+		if (part.type === "done") {
+			finish = part.finish;
+			if (part.usage !== undefined) usage = part.usage;
+		}
 	}
 	return {
 		finish,
+		usage,
 		message: {
 			role: "assistant",
 			content,
 			...(reasoning.length === 0 ? {} : { reasoning_content: reasoning }),
 			...(toolCalls.length === 0 ? {} : { tool_calls: toolCalls }),
 		},
+	};
+}
+
+function openAiUsage(usage: GatewayTokenUsage) {
+	return {
+		prompt_tokens: usage.input + usage.cacheRead + usage.cacheWrite,
+		completion_tokens: usage.output,
+		total_tokens: usage.totalTokens,
+		prompt_tokens_details: { cached_tokens: usage.cacheRead, cache_write_tokens: usage.cacheWrite },
+		...(usage.reasoning === undefined ? {} : { completion_tokens_details: { reasoning_tokens: usage.reasoning } }),
 	};
 }
 
