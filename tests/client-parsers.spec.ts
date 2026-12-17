@@ -5,6 +5,7 @@ import {
 	parseCapabilitySettings,
 	parseImagineCredential,
 	parsePreview,
+	parseSettingsTabTarget,
 	parseSources,
 	safeDisplayPath,
 } from "../src/client/parsers.ts";
@@ -45,6 +46,16 @@ describe("client parsers", () => {
 				value: expect.objectContaining({ codexUsage: true, searchResults: 7 }),
 			}),
 		);
+	});
+
+	it("opens the default Accounts tab for a stale Gateway or providers tab link", () => {
+		expect(parseSettingsTabTarget("gateway")).toBe("accounts");
+		expect(parseSettingsTabTarget("providers")).toBe("accounts");
+		expect(parseSettingsTabTarget("capabilities")).toBe("capabilities");
+		expect(parseSettingsTabTarget("search")).toBe("search");
+		expect(parseSettingsTabTarget("accounts")).toBe("accounts");
+		expect(parseSettingsTabTarget("usage-dashboard")).toBeUndefined();
+		expect(parseSettingsTabTarget(undefined)).toBeUndefined();
 	});
 
 	it("parses preview tickets and imagine credential status", () => {
