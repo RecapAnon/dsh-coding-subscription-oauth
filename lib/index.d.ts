@@ -2,7 +2,6 @@ import type { Context } from "@deepseek-ai/cordis";
 import { type RetryPolicyConfig } from "@deepseek-ai/dsh-llm";
 import z from "@deepseek-ai/schemastery";
 import { type CapabilitySettingsPatch, type CapabilityVolatileSection } from "./capability-settings.js";
-import { type GatewayConfig } from "./gateway-config.js";
 export type { CodingOAuthParticipant, CodingOAuthRuntime, DshHostCapabilities, OwnerRequestPolicy as CoreOwnerRequestPolicy, } from "dsh-coding-oauth-core";
 export { acquireCodingOAuthRuntime, CODING_OAUTH_CORE_ABI, } from "dsh-coding-oauth-core";
 export { createCodingOAuthAdapter, createGrokBuildAdapter, preferredGrokBuildModel } from "./adapter.js";
@@ -58,8 +57,6 @@ export interface Config {
     retryPolicy?: RetryPolicyConfig;
     /** Secret-free composition/YAML defaults below live user settings. */
     capabilities?: CapabilitySettingsPatch | CapabilityVolatileSection<CapabilitySettingsPatch>;
-    /** Opt-in isolated local OpenAI-compatible gateway. Default off. */
-    gateway?: Partial<GatewayConfig>;
     /** Owner-only request authorization for loopback, SSH tunnels, and trusted HTTPS proxies. */
     ownerRequest?: {
         loopbackAccessMode?: "loopback" | "ssh-tunnel";
@@ -102,7 +99,6 @@ export declare const Config: z<Schemastery.ObjectS<NoInfer<{
         imageCount: z<number, number, "defined">;
         videoArtifactTtlMs: z<number, number, "defined">;
     }>>>, "volatile">;
-    gateway: z<Partial<GatewayConfig>>;
     ownerRequest: z<Schemastery.ObjectS<NoInfer<{
         loopbackAccessMode: z<"loopback" | "ssh-tunnel", "loopback" | "ssh-tunnel", "plain">;
         trustedProxy: z<Schemastery.ObjectS<NoInfer<{
@@ -161,7 +157,6 @@ export declare const Config: z<Schemastery.ObjectS<NoInfer<{
         imageCount: z<number, number, "defined">;
         videoArtifactTtlMs: z<number, number, "defined">;
     }>>>, "volatile">;
-    gateway: z<Partial<GatewayConfig>>;
     ownerRequest: z<Schemastery.ObjectS<NoInfer<{
         loopbackAccessMode: z<"loopback" | "ssh-tunnel", "loopback" | "ssh-tunnel", "plain">;
         trustedProxy: z<Schemastery.ObjectS<NoInfer<{
