@@ -19,6 +19,7 @@ All notable changes to `dsh-coding-subscription-oauth` are documented here, foll
 
 ### Fixed
 
+- Show the account list (Set default, Authorize again, Rename, Remove and **Add account**) on every signed-in provider card without opening **Models**; that button now only reveals the model picker. Previously the whole account list was hidden until the card was expanded, so Add account was hard to find.
 - Default OpenAI chat completions to aggregated JSON unless `stream: true`, and include provider-reported prompt, completion, cache, total, and available reasoning token usage so standard non-streaming OpenAI clients can consume the response.
 - Keep the legacy `./invariant` companion self-contained after DSH 0.3 removed `@deepseek-ai/dsh-invariants`, and remove the retired package from the tested BOM and peers.
 - Preserve plugin-owned `LlmError` codes (`INVALID_ARGS`, `OPENCODE_SESSION_CONFLICT`, `REGION_OPT_IN_REQUIRED`, `MISSING_SESSION`) through `LlmError.fromFailure`, the public path DSH 0.3 introduced when it narrowed the constructor to built-in failure codes.

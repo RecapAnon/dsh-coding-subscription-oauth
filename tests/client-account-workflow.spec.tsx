@@ -230,3 +230,47 @@ it("ships English and Chinese copy for every new account string and pins the lab
 	expect(zh.logoutConfirmHintMultiple).toContain("{count}");
 	expect(zh.accountAddLimitHint).toContain("{max}");
 });
+it("shows the account list, Rename and Add account on a collapsed signed-in card without the model picker", () => {
+	const options = withAccounts(2);
+	render(createElement(ProviderCard, { ...options, expanded: false }));
+	const list = document.querySelector('[data-accounts-list="kimi"]');
+	expect(list).not.toBeNull();
+	expect(list?.querySelectorAll("[data-account-id]")).toHaveLength(2);
+	expect(screen.getByRole("button", { name: `${en.accountRename} · account-1` })).toBeTruthy();
+	expect(screen.getByRole("button", { name: en.accountAdd })).toBeTruthy();
+	expect(screen.getAllByRole("button", { name: en.accountRemove })).toHaveLength(2);
+	expect(screen.getByRole("button", { name: en.accountSetDefault })).toBeTruthy();
+	expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+	expect(document.getElementById("coding-oauth-models-kimi")).toBeNull();
+	const toggle = document.getElementById("coding-oauth-models-toggle-kimi");
+	expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+	expect(toggle?.hasAttribute("aria-controls")).toBe(false);
+});
+
+it("keeps only the model picker behind Models when the card is expanded", () => {
+	const options = withAccounts(1);
+	render(createElement(ProviderCard, { ...options, expanded: true }));
+	const region = document.getElementById("coding-oauth-models-kimi");
+	expect(region).not.toBeNull();
+	const toggle = document.getElementById("coding-oauth-models-toggle-kimi");
+	expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+	expect(toggle?.getAttribute("aria-controls")).toBe("coding-oauth-models-kimi");
+	expect(region?.querySelectorAll('input[type="checkbox"]')).toHaveLength(2);
+	expect(region?.querySelector("[data-accounts-list]")).toBeNull();
+	expect(document.querySelector('[data-accounts-list="kimi"]')).not.toBeNull();
+	expect(screen.getByRole("button", { name: en.accountAdd })).toBeTruthy();
+});
+
+it("renders no account list on a signed-out card and keeps the sign-in buttons", () => {
+	const options = withAccounts(0);
+	options.providerStatus = { ...signedIn, status: "signed-out", accounts: [], activeAccountId: "" } as never;
+	render(createElement(ProviderCard, { ...options, expanded: false }));
+	expect(document.querySelector("[data-accounts-list]")).toBeNull();
+	expect(screen.queryByRole("button", { name: en.accountAdd })).toBeNull();
+	expect(screen.queryByRole("button", { name: new RegExp(`^${en.accountRename}`, "u") })).toBeNull();
+	const login = document.getElementById("coding-oauth-login-kimi") as HTMLButtonElement | null;
+	expect(login).not.toBeNull();
+	expect(login?.disabled).toBe(false);
+	fireEvent.click(login!);
+	expect(options.onSignIn).toHaveBeenCalledWith(orderedLoginMethods(options.definition, false)[0]);
+});

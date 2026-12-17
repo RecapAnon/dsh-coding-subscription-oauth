@@ -531,145 +531,148 @@ export function ProviderCard({
 					</div>
 				</div>
 			) : null}
-			{providerStatus.status === "signed-in" && expanded ? (
-				<div id={`coding-oauth-models-${definition.slug}`} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-					<div style={{ display: "flex", flexDirection: "column", gap: 6 }} data-accounts-list={definition.slug}>
-						<p style={hintStyle}>{t("accountsListHint")}</p>
-						{providerStatus.accounts.length === 0 ? (
-							<p style={bodyStyle}>{t("accountsEmpty")}</p>
-						) : (
-							<ul style={{ ...listStyle, margin: 0, paddingLeft: 0, listStyle: "none" }}>
-								{providerStatus.accounts.map((account) => {
-									const isActive = account.id === providerStatus.activeAccountId;
-									const title = account.label ?? account.id;
-									return (
-										<li
-											key={account.id}
-											data-account-id={account.id}
-											style={{
-												display: "flex",
-												flexWrap: "wrap",
-												gap: 8,
-												alignItems: "center",
-												justifyContent: "space-between",
-												padding: "6px 0",
-												borderBottom: "0.5px solid var(--dsw-alias-border-l2)",
-											}}
-										>
-											<span style={bodyStyle}>
-												{title}
-												{account.label === undefined ? null : (
-													<span style={{ ...hintStyle, ...monoStyle }}> · {account.id}</span>
-												)}
-												{isActive ? <span style={hintStyle}> · {t("accountActive")}</span> : null}
-											</span>
-											<div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-												{isActive ? null : (
-													<button
-														type="button"
-														style={compactButtonStyle}
-														disabled={busy}
-														onClick={() => {
-															onSetDefaultAccount(account.id);
-														}}
-													>
-														{t("accountSetDefault")}
-													</button>
-												)}
-												<AccountReauthorization
-													account={title}
-													methods={ordered.map((id) => ({ id, label: methodLabel(id, t) }))}
-													disabled={busy}
-													labels={{
-														action: t("accountReauthorize"),
-														hint: t("accountReauthorizeHint"),
-														cancel: t("cancel"),
-													}}
-													onConfirm={async (method) => onSignIn(method as LoginMethod, account.id)}
-												/>
-												<AccountRename
-													account={title}
-													currentLabel={account.label}
-													disabled={busy}
-													labels={{
-														action: t("accountRename"),
-														input: t("accountRenameLabel", { account: account.id }),
-														hint: t("accountRenameHint", { max: ACCOUNT_LABEL_MAX_LENGTH }),
-														save: t("accountRenameSave"),
-														cancel: t("cancel"),
-													}}
-													onSave={(label) => onRenameAccount(account.id, label)}
-												/>
+			{/* Accounts are always managed on a signed-in card; only the model picker sits behind Models. */}
+			{providerStatus.status === "signed-in" ? (
+				<div style={{ display: "flex", flexDirection: "column", gap: 6 }} data-accounts-list={definition.slug}>
+					<p style={hintStyle}>{t("accountsListHint")}</p>
+					{providerStatus.accounts.length === 0 ? (
+						<p style={bodyStyle}>{t("accountsEmpty")}</p>
+					) : (
+						<ul style={{ ...listStyle, margin: 0, paddingLeft: 0, listStyle: "none" }}>
+							{providerStatus.accounts.map((account) => {
+								const isActive = account.id === providerStatus.activeAccountId;
+								const title = account.label ?? account.id;
+								return (
+									<li
+										key={account.id}
+										data-account-id={account.id}
+										style={{
+											display: "flex",
+											flexWrap: "wrap",
+											gap: 8,
+											alignItems: "center",
+											justifyContent: "space-between",
+											padding: "6px 0",
+											borderBottom: "0.5px solid var(--dsw-alias-border-l2)",
+										}}
+									>
+										<span style={bodyStyle}>
+											{title}
+											{account.label === undefined ? null : (
+												<span style={{ ...hintStyle, ...monoStyle }}> · {account.id}</span>
+											)}
+											{isActive ? <span style={hintStyle}> · {t("accountActive")}</span> : null}
+										</span>
+										<div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+											{isActive ? null : (
 												<button
-													ref={removeTrigger}
 													type="button"
 													style={compactButtonStyle}
 													disabled={busy}
 													onClick={() => {
-														setRemoving({ id: account.id, title });
+														onSetDefaultAccount(account.id);
 													}}
 												>
-													{t("accountRemove")}
+													{t("accountSetDefault")}
 												</button>
-											</div>
-										</li>
-									);
-								})}
-							</ul>
-						)}
-						<div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-							<button
-								id={`coding-oauth-add-account-${definition.slug}`}
-								type="button"
-								style={compactButtonStyle}
-								disabled={addAccountBlockedHint !== undefined}
-								aria-describedby={`coding-oauth-add-account-hint-${definition.slug}`}
-								onClick={() => {
-									void onSignIn(primaryMethod);
-								}}
-							>
-								{t("accountAdd")}
-							</button>
-							<span id={`coding-oauth-add-account-hint-${definition.slug}`} style={hintStyle}>
-								{addAccountBlockedHint ?? t("accountAddHint")}
-							</span>
-						</div>
-						{removing === undefined ? null : (
-							<fieldset style={nestedStyle} role="alert">
-								<legend style={visuallyHiddenStyle}>{t("accountRemoveConfirmTitle")}</legend>
-								<p style={bodyStyle}>{t("accountRemoveConfirmHint", { account: removing.title })}</p>
-								<div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-									<button
-										type="button"
-										style={primaryButtonStyle}
-										disabled={busy}
-										onClick={() =>
-											void onRemoveAccount(removing.id).then((ok) => {
-												if (ok) {
-													restoreRemoveFocus.current = true;
-													setRemoving(undefined);
-												}
-											})
-										}
-									>
-										{t("accountRemoveConfirmAction")}
-									</button>
-									<button
-										ref={removeCancel}
-										type="button"
-										style={buttonStyle}
-										disabled={busy}
-										onClick={() => {
-											restoreRemoveFocus.current = true;
-											setRemoving(undefined);
-										}}
-									>
-										{t("cancel")}
-									</button>
-								</div>
-							</fieldset>
-						)}
+											)}
+											<AccountReauthorization
+												account={title}
+												methods={ordered.map((id) => ({ id, label: methodLabel(id, t) }))}
+												disabled={busy}
+												labels={{
+													action: t("accountReauthorize"),
+													hint: t("accountReauthorizeHint"),
+													cancel: t("cancel"),
+												}}
+												onConfirm={async (method) => onSignIn(method as LoginMethod, account.id)}
+											/>
+											<AccountRename
+												account={title}
+												currentLabel={account.label}
+												disabled={busy}
+												labels={{
+													action: t("accountRename"),
+													input: t("accountRenameLabel", { account: account.id }),
+													hint: t("accountRenameHint", { max: ACCOUNT_LABEL_MAX_LENGTH }),
+													save: t("accountRenameSave"),
+													cancel: t("cancel"),
+												}}
+												onSave={(label) => onRenameAccount(account.id, label)}
+											/>
+											<button
+												ref={removeTrigger}
+												type="button"
+												style={compactButtonStyle}
+												disabled={busy}
+												onClick={() => {
+													setRemoving({ id: account.id, title });
+												}}
+											>
+												{t("accountRemove")}
+											</button>
+										</div>
+									</li>
+								);
+							})}
+						</ul>
+					)}
+					<div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+						<button
+							id={`coding-oauth-add-account-${definition.slug}`}
+							type="button"
+							style={compactButtonStyle}
+							disabled={addAccountBlockedHint !== undefined}
+							aria-describedby={`coding-oauth-add-account-hint-${definition.slug}`}
+							onClick={() => {
+								void onSignIn(primaryMethod);
+							}}
+						>
+							{t("accountAdd")}
+						</button>
+						<span id={`coding-oauth-add-account-hint-${definition.slug}`} style={hintStyle}>
+							{addAccountBlockedHint ?? t("accountAddHint")}
+						</span>
 					</div>
+					{removing === undefined ? null : (
+						<fieldset style={nestedStyle} role="alert">
+							<legend style={visuallyHiddenStyle}>{t("accountRemoveConfirmTitle")}</legend>
+							<p style={bodyStyle}>{t("accountRemoveConfirmHint", { account: removing.title })}</p>
+							<div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+								<button
+									type="button"
+									style={primaryButtonStyle}
+									disabled={busy}
+									onClick={() =>
+										void onRemoveAccount(removing.id).then((ok) => {
+											if (ok) {
+												restoreRemoveFocus.current = true;
+												setRemoving(undefined);
+											}
+										})
+									}
+								>
+									{t("accountRemoveConfirmAction")}
+								</button>
+								<button
+									ref={removeCancel}
+									type="button"
+									style={buttonStyle}
+									disabled={busy}
+									onClick={() => {
+										restoreRemoveFocus.current = true;
+										setRemoving(undefined);
+									}}
+								>
+									{t("cancel")}
+								</button>
+							</div>
+						</fieldset>
+					)}
+				</div>
+			) : null}
+			{providerStatus.status === "signed-in" && expanded ? (
+				<div id={`coding-oauth-models-${definition.slug}`} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
 					<div style={rowStyle}>
 						<h4 style={{ ...titleStyle, fontSize: 14 }}>{t("models")}</h4>
 						<div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
