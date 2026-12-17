@@ -52,6 +52,23 @@ describe("client accessibility regressions", () => {
 		expect(opencodeGo).toContain('t("description")');
 	});
 
+	it("keeps Add account and inline rename accessible and token-free", async () => {
+		const [providerCard, rename] = await Promise.all([
+			readFile(join(root, "src/client/components/ProviderCard.tsx"), "utf8"),
+			readFile(join(root, "src/client/components/AccountRename.tsx"), "utf8"),
+		]);
+		const slugExpression = "$" + "{definition.slug}";
+		expect(providerCard).toContain(`aria-describedby={\`coding-oauth-add-account-hint-${slugExpression}\`}`);
+		expect(providerCard).toContain('t("accountAdd")');
+		expect(providerCard).toContain("<AccountRename");
+		expect(rename).toContain("<label htmlFor={inputId}");
+		expect(rename).toContain('role="alert"');
+		expect(rename).toContain("aria-invalid");
+		expect(rename).toContain('event.key === "Escape"');
+		expect(rename).toContain("trigger.current?.focus()");
+		expect(rename).not.toMatch(/accessToken|refreshToken|credential\.access/u);
+	});
+
 	it("keeps local model drafts and account recovery actions inside the standalone card", async () => {
 		const [providerCard, settings, locales] = await Promise.all([
 			readFile(join(root, "src/client/components/ProviderCard.tsx"), "utf8"),

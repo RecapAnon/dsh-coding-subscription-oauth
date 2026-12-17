@@ -74,6 +74,7 @@ export interface AccountsTabProps {
 	) => Promise<string | undefined>;
 	onSetDefaultAccount: (slug: ProviderSlug, accountId: string) => void;
 	onRemoveAccount: (slug: ProviderSlug, accountId: string) => Promise<boolean>;
+	onRenameAccount: (slug: ProviderSlug, accountId: string, label: string) => Promise<string | undefined>;
 	onRetryStatus: () => void;
 	onConfirmOverwriteChange: (checked: boolean) => void;
 	onCommitSource: () => void;
@@ -118,6 +119,7 @@ export function AccountsTab({
 	onSaveModels,
 	onSetDefaultAccount,
 	onRemoveAccount,
+	onRenameAccount,
 	onRetryStatus,
 	onConfirmOverwriteChange,
 	onCommitSource,
@@ -381,6 +383,7 @@ export function AccountsTab({
 									onSetDefaultAccount(definition.slug, accountId);
 								}}
 								onRemoveAccount={(accountId) => onRemoveAccount(definition.slug, accountId)}
+								onRenameAccount={(accountId, label) => onRenameAccount(definition.slug, accountId, label)}
 								onRetryStatus={onRetryStatus}
 							/>
 							{preview?.kind === definition.slug ? (

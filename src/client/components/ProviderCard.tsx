@@ -1,8 +1,9 @@
 import { AccountReauthorization } from "./AccountReauthorization.tsx";
+import { AccountRename } from "./AccountRename.tsx";
 /** Single provider account card for the Accounts tab. */
 
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { SOURCE_REASON_KEY } from "../constants.ts";
+import { ACCOUNT_LABEL_MAX_LENGTH, ACCOUNT_LIMIT, SOURCE_REASON_KEY } from "../constants.ts";
 import { methodLabel, orderedLoginMethods, shouldShowPerCardSourceReason, usageWindowLabelKey } from "../display.ts";
 import { formatEpoch, looksSecret, modelFields, usageHasVisibleFields } from "../parsers.ts";
 import {
@@ -67,6 +68,8 @@ export interface ProviderCardProps {
 	onSaveModels: (selected: string[], selectionMode?: "default" | "selected") => Promise<string | undefined>;
 	onSetDefaultAccount: (accountId: string) => void;
 	onRemoveAccount: (accountId: string) => Promise<boolean>;
+	/** Resolves to an error message, or undefined when the label was saved. */
+	onRenameAccount: (accountId: string, label: string) => Promise<string | undefined>;
 	onRetryStatus: () => void;
 }
 
@@ -179,6 +182,7 @@ export function ProviderCard({
 	onSaveModels,
 	onSetDefaultAccount,
 	onRemoveAccount,
+	onRenameAccount,
 	onRetryStatus,
 }: ProviderCardProps) {
 	const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -254,6 +258,14 @@ export function ProviderCard({
 	}, [removing]);
 	const grokProviderStatus = definition.slug === "grok" ? (providerStatus as GrokStatus) : undefined;
 	const showSourceReason = shouldShowPerCardSourceReason(source);
+	const accountCount = providerStatus.status === "signed-in" ? providerStatus.accounts.length : 0;
+	const loginPending = observed.status === "signing-in";
+	const accountsAtLimit = accountCount >= ACCOUNT_LIMIT;
+	const addAccountBlockedHint = accountsAtLimit
+		? t("accountAddLimitHint", { max: ACCOUNT_LIMIT })
+		: busy || loginPending || removing !== undefined
+			? t("accountAddBusyHint")
+			: undefined;
 
 	const filteredModels = useMemo(() => {
 		const query = modelFilter.trim().toLowerCase();
@@ -307,7 +319,9 @@ export function ProviderCard({
 						{logoutConfirm ? (
 							<fieldset style={{ ...nestedStyle, margin: 0, minWidth: 0 }}>
 								<legend style={visuallyHiddenStyle}>{t("logoutConfirmTitle")}</legend>
-								<p style={bodyStyle}>{t("logoutConfirmHint")}</p>
+								<p style={bodyStyle}>
+									{accountCount > 1 ? t("logoutConfirmHintMultiple", { count: accountCount }) : t("logoutConfirmHint")}
+								</p>
 								<div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
 									<button
 										ref={logoutCancel}
@@ -527,7 +541,7 @@ export function ProviderCard({
 							<ul style={{ ...listStyle, margin: 0, paddingLeft: 0, listStyle: "none" }}>
 								{providerStatus.accounts.map((account) => {
 									const isActive = account.id === providerStatus.activeAccountId;
-									const title = account.label ?? account.accountId ?? account.id;
+									const title = account.label ?? account.id;
 									return (
 										<li
 											key={account.id}
@@ -544,6 +558,9 @@ export function ProviderCard({
 										>
 											<span style={bodyStyle}>
 												{title}
+												{account.label === undefined ? null : (
+													<span style={{ ...hintStyle, ...monoStyle }}> · {account.id}</span>
+												)}
 												{isActive ? <span style={hintStyle}> · {t("accountActive")}</span> : null}
 											</span>
 											<div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
@@ -570,6 +587,19 @@ export function ProviderCard({
 													}}
 													onConfirm={async (method) => onSignIn(method as LoginMethod, account.id)}
 												/>
+												<AccountRename
+													account={title}
+													currentLabel={account.label}
+													disabled={busy || loginPending}
+													labels={{
+														action: t("accountRename"),
+														input: t("accountRenameLabel", { account: account.id }),
+														hint: t("accountRenameHint", { max: ACCOUNT_LABEL_MAX_LENGTH }),
+														save: t("accountRenameSave"),
+														cancel: t("cancel"),
+													}}
+													onSave={(label) => onRenameAccount(account.id, label)}
+												/>
 												<button
 													ref={removeTrigger}
 													type="button"
@@ -587,6 +617,23 @@ export function ProviderCard({
 								})}
 							</ul>
 						)}
+						<div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+							<button
+								id={`coding-oauth-add-account-${definition.slug}`}
+								type="button"
+								style={compactButtonStyle}
+								disabled={addAccountBlockedHint !== undefined}
+								aria-describedby={`coding-oauth-add-account-hint-${definition.slug}`}
+								onClick={() => {
+									void onSignIn(primaryMethod);
+								}}
+							>
+								{t("accountAdd")}
+							</button>
+							<span id={`coding-oauth-add-account-hint-${definition.slug}`} style={hintStyle}>
+								{addAccountBlockedHint ?? t("accountAddHint")}
+							</span>
+						</div>
 						{removing === undefined ? null : (
 							<fieldset style={nestedStyle} role="alert">
 								<legend style={visuallyHiddenStyle}>{t("accountRemoveConfirmTitle")}</legend>

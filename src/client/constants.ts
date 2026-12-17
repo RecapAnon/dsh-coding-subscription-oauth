@@ -40,6 +40,11 @@ export const LOGOUT_PATH = CODING_OAUTH_LOGOUT_PATH;
 export const MODELS_PATH = CODING_OAUTH_MODELS_PATH;
 export const ACCOUNTS_SET_ACTIVE_PATH = "/plugins/dsh-grok-build/oauth/accounts/set-active";
 export const ACCOUNTS_REMOVE_PATH = "/plugins/dsh-grok-build/oauth/accounts/remove";
+export const ACCOUNTS_RENAME_PATH = "/plugins/dsh-grok-build/oauth/accounts/rename";
+/** Mirrors the server `OAUTH_MAX_ACCOUNTS` cap (pinned by a test). */
+export const ACCOUNT_LIMIT = 8;
+/** Mirrors the server `OAUTH_ACCOUNT_LABEL_MAX_LENGTH` (pinned by a test). */
+export const ACCOUNT_LABEL_MAX_LENGTH = 64;
 export const SOURCES_PATH = OAUTH_IMPORT_SOURCES_PATH;
 export const SOURCES_PREVIEW_PATH = OAUTH_IMPORT_PREVIEW_PATH;
 export const SOURCES_COMMIT_PATH = OAUTH_IMPORT_COMMIT_PATH;

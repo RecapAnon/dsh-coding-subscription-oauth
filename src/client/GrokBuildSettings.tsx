@@ -13,6 +13,7 @@ import type { SettingsTabHint } from "./components/SettingsTabs.tsx";
 import { SettingsTabs } from "./components/SettingsTabs.tsx";
 import {
 	ACCOUNTS_REMOVE_PATH,
+	ACCOUNTS_RENAME_PATH,
 	ACCOUNTS_SET_ACTIVE_PATH,
 	CAPABILITIES_PATH,
 	CODEX_USAGE_PATH,
@@ -397,6 +398,22 @@ export function GrokBuildSettings({ t, close, initialTab }: GrokBuildSettingsPro
 		} catch (error: unknown) {
 			setRequestError(error instanceof Error ? error.message : t("requestFailed"));
 			return false;
+		} finally {
+			setBusyProvider(undefined);
+		}
+	};
+
+	const renameAccount = async (
+		provider: ProviderSlug,
+		accountId: string,
+		label: string,
+	): Promise<string | undefined> => {
+		setBusyProvider(provider);
+		try {
+			setStatus(await jsonRequest<CodingOAuthStatus>(ACCOUNTS_RENAME_PATH, "POST", { provider, accountId, label }));
+			return undefined;
+		} catch (error: unknown) {
+			return error instanceof Error ? error.message : t("requestFailed");
 		} finally {
 			setBusyProvider(undefined);
 		}
@@ -793,6 +810,7 @@ export function GrokBuildSettings({ t, close, initialTab }: GrokBuildSettingsPro
 							void setDefaultAccount(slug, accountId);
 						}}
 						onRemoveAccount={removeAccount}
+						onRenameAccount={renameAccount}
 						onRetryStatus={() => {
 							void refresh();
 						}}

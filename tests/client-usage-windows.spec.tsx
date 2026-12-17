@@ -61,6 +61,7 @@ function props(usage: UsageView): ProviderCardProps {
 		onSaveModels: vi.fn(async () => undefined),
 		onSetDefaultAccount: vi.fn(),
 		onRemoveAccount: vi.fn(async () => true),
+		onRenameAccount: vi.fn(async () => undefined),
 		onRetryStatus: vi.fn(),
 	};
 }
