@@ -259,11 +259,11 @@ export function ProviderCard({
 	const grokProviderStatus = definition.slug === "grok" ? (providerStatus as GrokStatus) : undefined;
 	const showSourceReason = shouldShowPerCardSourceReason(source);
 	const accountCount = providerStatus.status === "signed-in" ? providerStatus.accounts.length : 0;
-	const loginPending = observed.status === "signing-in";
 	const accountsAtLimit = accountCount >= ACCOUNT_LIMIT;
+	// The account list (and so Add account and Rename) is hidden while a sign-in runs.
 	const addAccountBlockedHint = accountsAtLimit
 		? t("accountAddLimitHint", { max: ACCOUNT_LIMIT })
-		: busy || loginPending || removing !== undefined
+		: busy || removing !== undefined
 			? t("accountAddBusyHint")
 			: undefined;
 
@@ -590,7 +590,7 @@ export function ProviderCard({
 												<AccountRename
 													account={title}
 													currentLabel={account.label}
-													disabled={busy || loginPending}
+													disabled={busy}
 													labels={{
 														action: t("accountRename"),
 														input: t("accountRenameLabel", { account: account.id }),

@@ -89,7 +89,9 @@ export function AccountRename({
 					id={inputId}
 					style={{ ...inputStyle, flex: "1 1 200px" }}
 					value={draft}
-					disabled={pending}
+					// readOnly instead of disabled keeps keyboard focus in the field while saving and after a failure.
+					readOnly={pending}
+					aria-busy={pending ? true : undefined}
 					aria-invalid={error === undefined ? undefined : true}
 					aria-describedby={error === undefined ? hintId : `${hintId} ${errorId}`}
 					onChange={(event) => {
