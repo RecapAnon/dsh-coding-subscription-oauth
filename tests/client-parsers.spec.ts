@@ -3,8 +3,6 @@ import {
 	mergeSources,
 	parseCapabilities,
 	parseCapabilitySettings,
-	parseGateway,
-	parseGatewayPort,
 	parseImagineCredential,
 	parsePreview,
 	parseSources,
@@ -39,7 +37,7 @@ describe("client parsers", () => {
 		expect(parseCapabilitySettings({})).toEqual(expect.objectContaining({ codexImagesAnyModel: false }));
 	});
 
-	it("parses capability snapshots and gateway ports", () => {
+	it("parses capability snapshots", () => {
 		expect(parseCapabilities({ value: { codexUsage: true, searchResults: 7 }, revision: 3, writable: true })).toEqual(
 			expect.objectContaining({
 				revision: 3,
@@ -47,46 +45,6 @@ describe("client parsers", () => {
 				value: expect.objectContaining({ codexUsage: true, searchResults: 7 }),
 			}),
 		);
-		expect(parseGatewayPort("18080")).toBe(18080);
-		expect(parseGatewayPort("22")).toBeUndefined();
-		expect(
-			parseGateway({
-				enabled: true,
-				running: false,
-				bind: "127.0.0.1",
-				port: 18080,
-				keyConfigured: true,
-				keyHint: "ab…",
-				models: ["gpt-5.3-codex", 3],
-			}),
-		).toEqual({
-			enabled: true,
-			running: false,
-			bind: "127.0.0.1",
-			port: 18080,
-			model: "gpt-5.3-codex",
-			keyConfigured: true,
-			keyAvailable: true,
-			keyHint: "ab…",
-			models: ["gpt-5.3-codex"],
-			warning: "",
-			opencodeGoEnabled: false,
-			opencodeGoRoute: null,
-			opencodeGoPreview: null,
-			opencodeGoMigration: "none",
-		});
-		expect(
-			parseGateway({
-				enabled: false,
-				running: false,
-				bind: "127.0.0.1",
-				port: 18080,
-				model: "codex/gpt-5",
-				keyAvailable: true,
-				keyHint: "dsh_…abcd",
-				opencodeGoEnabled: true,
-			}),
-		).toEqual(expect.objectContaining({ models: ["codex/gpt-5"], keyConfigured: true, opencodeGoEnabled: true }));
 	});
 
 	it("parses preview tickets and imagine credential status", () => {

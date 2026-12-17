@@ -1,13 +1,11 @@
-import type { GoGatewayRoute } from "./components/GoGatewayRouteView.tsx";
 import { useUnsavedChanges } from "./unsaved.ts";
 /** Plugin-owned coding subscription account section inside the dsh Settings shell. */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { cancelPreviewTicket, copyText, isConflictError, isConsumedPreviewError, jsonRequest } from "./api.ts";
+import { cancelPreviewTicket, isConflictError, isConsumedPreviewError, jsonRequest } from "./api.ts";
 import { AboutTab } from "./components/AboutTab.tsx";
 import { AccountsTab } from "./components/AccountsTab.tsx";
 import { CapabilitiesTab } from "./components/CapabilitiesTab.tsx";
-import { GatewayTab } from "./components/GatewayTab.tsx";
 import { SearchTab } from "./components/SearchTab.tsx";
 import type { SettingsTabHint } from "./components/SettingsTabs.tsx";
 import { SettingsTabs } from "./components/SettingsTabs.tsx";
@@ -17,9 +15,6 @@ import {
 	ACCOUNTS_SET_ACTIVE_PATH,
 	CAPABILITIES_PATH,
 	CODEX_USAGE_PATH,
-	GATEWAY_PATH,
-	GATEWAY_REVEAL_PATH,
-	GATEWAY_ROTATE_PATH,
 	IMAGINE_CREDENTIAL_PATH,
 	KIMI_USAGE_PATH,
 	LOGIN_CANCEL_PATH,
@@ -41,8 +36,6 @@ import {
 	mergeSources,
 	parseCapabilities,
 	parseCommitAction,
-	parseGateway,
-	parseGatewayPort,
 	parseImagineCredential,
 	parseKimiUsageView,
 	parsePreview,
@@ -55,8 +48,6 @@ import type {
 	CapabilitySettingsView,
 	CapabilitySnapshot,
 	CodingOAuthStatus,
-	CopyField,
-	GatewayView,
 	GrokBuildSettingsProps,
 	ImagineCredentialView,
 	LoginChallenge,
@@ -114,21 +105,9 @@ export function GrokBuildSettings({ t, close, initialTab }: GrokBuildSettingsPro
 	const [kimiUsageLoading, setKimiUsageLoading] = useState(false);
 	const [imagine, setImagine] = useState<ImagineCredentialView | undefined>(undefined);
 	const [imagineError, setImagineError] = useState<string | undefined>(undefined);
-	const [gateway, setGateway] = useState<GatewayView | undefined>(undefined);
-	const [gatewayError, setGatewayError] = useState<string | undefined>(undefined);
-	const [gatewayBusy, setGatewayBusy] = useState(false);
-	const [gatewayLoaded, setGatewayLoaded] = useState(false);
-	const [gatewayOnceKey, setGatewayOnceKey] = useState<string | undefined>(undefined);
-	const [gatewayKeyVisible, setGatewayKeyVisible] = useState(false);
-	const [gatewayRotateConfirm, setGatewayRotateConfirm] = useState(false);
-	const [gatewayRevealError, setGatewayRevealError] = useState<string | undefined>(undefined);
-	const [portDraft, setPortDraft] = useState("");
 	const [activeTab, setActiveTab] = useState<SettingsTabId>(initialTab ?? "accounts");
-	const [copiedField, setCopiedField] = useState<CopyField | undefined>(undefined);
-	const [copyFailedField, setCopyFailedField] = useState<CopyField | undefined>(undefined);
 	const [expandedProviders, setExpandedProviders] = useState<Partial<Record<ProviderSlug, boolean>>>({});
 	const [remoteTipDismissed, setRemoteTipDismissed] = useState(readRemoteTipDismissed);
-	const copiedTimerRef = useRef<number | undefined>(undefined);
 	const remote = status?.accessMode === "ssh-tunnel" || status?.accessMode === "trusted-https-proxy";
 
 	const refresh = useCallback(async () => {
@@ -165,17 +144,6 @@ export function GrokBuildSettings({ t, close, initialTab }: GrokBuildSettingsPro
 			return undefined;
 		} finally {
 			setCapabilitiesLoaded(true);
-		}
-	}, [t]);
-
-	const refreshGateway = useCallback(async () => {
-		try {
-			setGateway(parseGateway(await jsonRequest<unknown>(GATEWAY_PATH)));
-			setGatewayError(undefined);
-		} catch (error: unknown) {
-			setGatewayError(error instanceof Error ? error.message : t("gatewayLoadFailed"));
-		} finally {
-			setGatewayLoaded(true);
 		}
 	}, [t]);
 
@@ -243,12 +211,6 @@ export function GrokBuildSettings({ t, close, initialTab }: GrokBuildSettingsPro
 		void refreshCapabilities();
 	}, [capabilitiesLoaded, refreshCapabilities, status?.providers.codex.status]);
 
-	// Gateway: load only when that tab is opened.
-	useEffect(() => {
-		if (activeTab !== "gateway" || gatewayLoaded) return;
-		void refreshGateway();
-	}, [activeTab, gatewayLoaded, refreshGateway]);
-
 	useEffect(() => {
 		previewRef.current = preview;
 	}, [preview]);
@@ -257,7 +219,6 @@ export function GrokBuildSettings({ t, close, initialTab }: GrokBuildSettingsPro
 		mountedRef.current = true;
 		return () => {
 			mountedRef.current = false;
-			if (copiedTimerRef.current !== undefined) window.clearTimeout(copiedTimerRef.current);
 			previewEpochRef.current += 1;
 			const active = previewRef.current;
 			if (active !== undefined) cancelPreviewTicket(active.previewId, true);
@@ -297,10 +258,6 @@ export function GrokBuildSettings({ t, close, initialTab }: GrokBuildSettingsPro
 		setKimiUsageError(undefined);
 		setKimiUsageLoading(false);
 	}, [refreshKimiUsage, status?.providers.kimi.status]);
-
-	useEffect(() => {
-		if (gateway !== undefined) setPortDraft(String(gateway.port));
-	}, [gateway]);
 
 	const signIn = async (provider: ProviderSlug, method: LoginMethod, targetAccountId?: string): Promise<void> => {
 		const popup = window.open("about:blank", "_blank");
@@ -548,133 +505,8 @@ export function GrokBuildSettings({ t, close, initialTab }: GrokBuildSettingsPro
 				hints.push({ id: "accounts", suffix: String(signedInCount) });
 			}
 		}
-		if (gateway?.running === true) {
-			hints.push({ id: "gateway", suffix: t("tabGatewayActive") });
-		}
 		return hints;
-	}, [gateway?.running, status, t]);
-
-	const markCopied = (field: CopyField): void => {
-		if (copiedTimerRef.current !== undefined) window.clearTimeout(copiedTimerRef.current);
-		setCopiedField(field);
-		setCopyFailedField(undefined);
-		copiedTimerRef.current = window.setTimeout(() => {
-			if (mountedRef.current) {
-				setCopiedField(undefined);
-				setCopyFailedField(undefined);
-			}
-			copiedTimerRef.current = undefined;
-		}, 2000);
-	};
-
-	const handleCopy = async (field: CopyField, text: string): Promise<void> => {
-		const ok = await copyText(text);
-		if (ok) {
-			markCopied(field);
-			return;
-		}
-		setCopiedField(undefined);
-		setCopyFailedField(field);
-	};
-
-	const ensureGatewayKey = async (): Promise<string> => {
-		if (gatewayOnceKey !== undefined) return gatewayOnceKey;
-		const value = await jsonRequest<{ apiKey?: string }>(GATEWAY_REVEAL_PATH, "POST");
-		if (typeof value.apiKey !== "string" || value.apiKey.length === 0) {
-			throw new Error(t("gatewayRevealFailed"));
-		}
-		setGatewayOnceKey(value.apiKey);
-		return value.apiKey;
-	};
-
-	const copyGatewayKey = async (): Promise<void> => {
-		try {
-			const key = await ensureGatewayKey();
-			await handleCopy("key", key);
-			setGatewayRevealError(undefined);
-		} catch {
-			setGatewayRevealError(t("gatewayRevealFailed"));
-		}
-	};
-
-	const toggleGatewayKeyVisible = async (): Promise<void> => {
-		if (gatewayKeyVisible) {
-			setGatewayKeyVisible(false);
-			return;
-		}
-		try {
-			await ensureGatewayKey();
-			setGatewayKeyVisible(true);
-			setGatewayRevealError(undefined);
-		} catch {
-			setGatewayRevealError(t("gatewayRevealFailed"));
-		}
-	};
-
-	const applyGatewayPort = async (): Promise<void> => {
-		const port = parseGatewayPort(portDraft);
-		if (port === undefined) {
-			setGatewayError(t("gatewayPortInvalid"));
-			return;
-		}
-		if (gateway !== undefined && port === gateway.port) return;
-		setGatewayBusy(true);
-		try {
-			setGateway(parseGateway(await jsonRequest<unknown>(GATEWAY_PATH, "PATCH", { port })) ?? gateway);
-			setGatewayError(undefined);
-		} catch (error: unknown) {
-			setGatewayError(error instanceof Error ? error.message : t("gatewaySaveFailed"));
-			if (gateway !== undefined) setPortDraft(String(gateway.port));
-		} finally {
-			setGatewayBusy(false);
-		}
-	};
-
-	const rotateGatewayKey = async (): Promise<void> => {
-		setGatewayBusy(true);
-		try {
-			const value = await jsonRequest<{ apiKey?: string; keyHint?: string }>(GATEWAY_ROTATE_PATH, "POST");
-			if (typeof value.apiKey === "string") setGatewayOnceKey(value.apiKey);
-			setGatewayKeyVisible(true);
-			setGatewayRotateConfirm(false);
-			setGatewayRevealError(undefined);
-			await refreshGateway();
-		} catch (error: unknown) {
-			setGatewayError(error instanceof Error ? error.message : t("gatewaySaveFailed"));
-		} finally {
-			setGatewayBusy(false);
-		}
-	};
-
-	const setGatewayEnabled = (enabled: boolean): void => {
-		setGatewayBusy(true);
-		void jsonRequest<unknown>(GATEWAY_PATH, "PATCH", { enabled })
-			.then((value) => {
-				setGateway(parseGateway(value) ?? gateway);
-				setGatewayError(undefined);
-			})
-			.catch((error: unknown) => {
-				setGatewayError(error instanceof Error ? error.message : t("gatewaySaveFailed"));
-			})
-			.finally(() => {
-				setGatewayBusy(false);
-			});
-	};
-
-	const setGoRoute = (opencodeGoRoute: GoGatewayRoute | null): void => {
-		setGatewayBusy(true);
-		void jsonRequest<unknown>(GATEWAY_PATH, "PATCH", { opencodeGoRoute })
-			.then((value) => {
-				setGateway(parseGateway(value) ?? gateway);
-				setGatewayError(undefined);
-			})
-			.catch((error: unknown) => {
-				setGatewayError(error instanceof Error ? error.message : t("gatewaySaveFailed"));
-			})
-			.finally(() => {
-				setGatewayBusy(false);
-			});
-	};
+	}, [status]);
 
 	const dismissRemoteTip = (): void => {
 		setRemoteTipDismissed(true);
@@ -830,51 +662,6 @@ export function GrokBuildSettings({ t, close, initialTab }: GrokBuildSettingsPro
 					/>
 				) : null}
 				{activeTab === "capabilities" ? renderCapabilities() : null}
-				{activeTab === "gateway" ? (
-					<GatewayTab
-						t={t}
-						gateway={gateway}
-						gatewayError={gatewayError}
-						gatewayBusy={gatewayBusy}
-						gatewayOnceKey={gatewayOnceKey}
-						gatewayKeyVisible={gatewayKeyVisible}
-						gatewayRotateConfirm={gatewayRotateConfirm}
-						gatewayRevealError={gatewayRevealError}
-						portDraft={portDraft}
-						copiedField={copiedField}
-						copyFailedField={copyFailedField}
-						onRetry={() => {
-							void refreshGateway();
-						}}
-						onEnabledChange={setGatewayEnabled}
-						onGoRouteChange={setGoRoute}
-						onPortDraftChange={setPortDraft}
-						onApplyPort={() => {
-							void applyGatewayPort();
-						}}
-						onRandomPort={(port) => {
-							setPortDraft(String(port));
-						}}
-						onCopy={(field, text) => {
-							void handleCopy(field, text);
-						}}
-						onCopyKey={() => {
-							void copyGatewayKey();
-						}}
-						onToggleKeyVisible={() => {
-							void toggleGatewayKeyVisible();
-						}}
-						onRotateConfirm={() => {
-							setGatewayRotateConfirm(true);
-						}}
-						onRotateCancel={() => {
-							setGatewayRotateConfirm(false);
-						}}
-						onRotate={() => {
-							void rotateGatewayKey();
-						}}
-					/>
-				) : null}
 				{activeTab === "search" ? <SearchTab t={t} /> : null}
 				{activeTab === "about" ? <AboutTab t={t} /> : null}
 			</div>

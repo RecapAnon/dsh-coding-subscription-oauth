@@ -9,9 +9,6 @@ import {
 	CODING_OAUTH_MODELS_PATH,
 	CODING_OAUTH_STATUS_PATH,
 	CODEX_USAGE_PATH as CORE_CODEX_USAGE_PATH,
-	GATEWAY_REVEAL_PATH as CORE_GATEWAY_REVEAL_PATH,
-	GATEWAY_ROTATE_PATH as CORE_GATEWAY_ROTATE_PATH,
-	GATEWAY_SETTINGS_PATH,
 	IMAGINE_CREDENTIAL_STATUS_PATH,
 	OAUTH_IMPORT_CANCEL_PATH,
 	OAUTH_IMPORT_COMMIT_PATH,
@@ -55,9 +52,6 @@ export const KIMI_USAGE_PATH = "/plugins/dsh-grok-build/kimi/usage";
 export const SUBSCRIPTION_USAGE_PATH = "/plugins/dsh-grok-build/oauth/usage";
 export const IMAGINE_CREDENTIAL_PATH = IMAGINE_CREDENTIAL_STATUS_PATH;
 export const SEARCH_PROVIDER_PATH = "/plugins/dsh-grok-build/web/search-provider";
-export const GATEWAY_PATH = GATEWAY_SETTINGS_PATH;
-export const GATEWAY_REVEAL_PATH = CORE_GATEWAY_REVEAL_PATH;
-export const GATEWAY_ROTATE_PATH = CORE_GATEWAY_ROTATE_PATH;
 export const POLL_INTERVAL_MS = 1_000;
 export const HOUR_MS = 60 * 60 * 1000;
 
@@ -219,17 +213,10 @@ export const PROVIDERS: readonly ProviderCardDefinition[] = [
 
 export const SETTINGS_TABS: readonly { id: SettingsTabId; label: GrokBuildSettingsKey }[] = [
 	{ id: "accounts", label: "tabAccounts" },
-	{ id: "gateway", label: "tabGateway" },
 	{ id: "search", label: "tabSearch" },
 	{ id: "capabilities", label: "tabCapabilities" },
 	{ id: "about", label: "tabAbout" },
 ];
-
-export const GATEWAY_PORT_MIN = 1024;
-export const GATEWAY_PORT_MAX = 65_535;
-export const GATEWAY_RANDOM_PORT_MIN = 18_100;
-export const GATEWAY_RANDOM_PORT_MAX = 18_999;
-export const GATEWAY_RANDOM_RESERVED = new Set([22, 53, 3080, 7890, 9090, 18_080]);
 
 export const CONSUMED_PREVIEW_CODES = new Set([
 	"preview_invalid",

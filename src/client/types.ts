@@ -1,4 +1,3 @@
-import type { GoGatewayRoute } from "./go-gateway-route.ts";
 /** Shared client types for the Coding OAuth settings UI. */
 
 import type { GrokBuildSettingsKey } from "./locales.ts";
@@ -30,8 +29,7 @@ export type CapabilityFlagKey =
 	| "grokImagineVideo";
 export type CapabilityLimitKey = "searchResults" | "imageCount" | "videoArtifactTtlMs";
 export type CapabilitySettingKey = CapabilityFlagKey | CapabilityLimitKey;
-export type SettingsTabId = "accounts" | "capabilities" | "gateway" | "search" | "about";
-export type CopyField = "openai" | "anthropic" | "key";
+export type SettingsTabId = "accounts" | "capabilities" | "search" | "about";
 
 /** One selectable DSH web search provider. */
 export interface SearchProviderOption {
@@ -217,23 +215,6 @@ export interface ImagineCredentialView {
 export interface PluginRequestError extends Error {
 	status: number;
 	code?: string;
-}
-
-export interface GatewayView {
-	enabled: boolean;
-	running: boolean;
-	bind: string;
-	port: number;
-	model: string | null;
-	keyConfigured: boolean;
-	keyAvailable: boolean;
-	keyHint: string;
-	models: string[];
-	warning: string;
-	opencodeGoEnabled: boolean;
-	opencodeGoRoute?: GoGatewayRoute | null;
-	opencodeGoPreview?: GoGatewayRoute | null;
-	opencodeGoMigration?: "none" | "required";
 }
 
 export interface GrokBuildSettingsInjected {

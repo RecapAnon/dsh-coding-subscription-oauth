@@ -2,11 +2,6 @@
 
 import { isRecord } from "./api.ts";
 import {
-	GATEWAY_PORT_MAX,
-	GATEWAY_PORT_MIN,
-	GATEWAY_RANDOM_PORT_MAX,
-	GATEWAY_RANDOM_PORT_MIN,
-	GATEWAY_RANDOM_RESERVED,
 	HOUR_MS,
 	IMAGINE_SOURCE_KEY,
 	SOURCE_COMMIT_ACTIONS,
@@ -19,12 +14,12 @@ import {
 import type {
 	CapabilitySettingsView,
 	CapabilitySnapshot,
-	GatewayView,
 	GrokBuildSettingsInjected,
 	ImagineCredentialView,
 	ProviderStatus,
 	SearchProviderOption,
 	SearchProviderView,
+	SettingsTabId,
 	SourceCommitAction,
 	SourceConflict,
 	SourceKind,
@@ -401,53 +396,14 @@ export function parseSearchProvider(value: unknown): SearchProviderView {
 	};
 }
 
-export function parseGateway(value: unknown): GatewayView | undefined {
-	if (!isRecord(value)) return undefined;
-	const bind = optionalString(value["bind"]);
-	const port = optionalFiniteNumber(value["port"]);
-	if (bind === undefined || port === undefined) return undefined;
-	const models = Array.isArray(value["models"])
-		? value["models"].filter((model): model is string => typeof model === "string" && model.length > 0)
-		: [];
-	const model = optionalString(value["model"]) ?? models[0] ?? null;
-	if (models.length === 0 && model !== null) models.push(model);
-	const keyAvailable = value["keyAvailable"] === true || value["keyConfigured"] === true;
-	return {
-		enabled: value["enabled"] === true,
-		running: value["running"] === true,
-		bind,
-		port,
-		model,
-		keyConfigured: keyAvailable,
-		keyAvailable,
-		keyHint: optionalString(value["keyHint"]) ?? "",
-		models,
-		warning: optionalString(value["warning"]) ?? "",
-		opencodeGoEnabled: value["opencodeGoEnabled"] === true,
-		opencodeGoRoute: parseGoRoute(value["opencodeGoRoute"]),
-		opencodeGoPreview: parseGoRoute(value["opencodeGoPreview"]),
-		opencodeGoMigration: value["opencodeGoMigration"] === "required" ? "required" : "none",
-	};
-}
-
-export function formatGatewayBaseUrl(bind: string, port: number): string {
-	const host = bind.includes(":") && !bind.startsWith("[") ? `[${bind}]` : bind;
-	return `http://${host}:${String(port)}`;
-}
-
-export function randomGatewayPort(exclude?: number): number {
-	for (let attempt = 0; attempt < 32; attempt += 1) {
-		const span = GATEWAY_RANDOM_PORT_MAX - GATEWAY_RANDOM_PORT_MIN + 1;
-		const candidate = GATEWAY_RANDOM_PORT_MIN + Math.floor(Math.random() * span);
-		if (candidate !== exclude && !GATEWAY_RANDOM_RESERVED.has(candidate)) return candidate;
-	}
-	return exclude === GATEWAY_RANDOM_PORT_MIN ? GATEWAY_RANDOM_PORT_MIN + 1 : GATEWAY_RANDOM_PORT_MIN;
-}
-
-export function parseGatewayPort(value: string): number | undefined {
-	const port = Number(value);
-	if (!Number.isInteger(port) || port < GATEWAY_PORT_MIN || port > GATEWAY_PORT_MAX) return undefined;
-	return port;
+/**
+ * Settings tab named by a `usage-stats:open-settings` request. The renamed "providers"
+ * tab and the Gateway tab removed in 0.9.0 are stale names that open the default
+ * Accounts tab; any other tab is not ours, so the request is ignored.
+ */
+export function parseSettingsTabTarget(value: unknown): SettingsTabId | undefined {
+	if (value === "providers" || value === "gateway") return "accounts";
+	return value === "accounts" || value === "capabilities" || value === "search" ? value : undefined;
 }
 
 export function parseImagineCredential(value: unknown): ImagineCredentialView | undefined {
@@ -476,20 +432,5 @@ export function modelFields(status: ProviderStatus): { available: string[]; sele
 	return {
 		available: "available" in status ? status.available : [],
 		selected: "selected" in status ? status.selected : [],
-	};
-}
-
-function parseGoRoute(value: unknown): import("./go-gateway-route.ts").GoGatewayRoute | null {
-	if (!isRecord(value) || typeof value["credentialRef"] !== "string" || !Array.isArray(value["models"])) return null;
-	const models = value["models"].filter(
-		(m: unknown) =>
-			isRecord(m) &&
-			typeof m["id"] === "string" &&
-			["openai-completions", "openai-responses", "anthropic-messages"].includes(String(m["protocol"])),
-	);
-	if (models.length !== value["models"].length) return null;
-	return {
-		credentialRef: value["credentialRef"],
-		models: models as import("./go-gateway-route.ts").GoGatewayRoute["models"],
 	};
 }

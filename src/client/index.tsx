@@ -15,6 +15,7 @@ import type { GrokBuildSettingsInjected } from "./GrokBuildSettings.tsx";
 import { GrokBuildSettings } from "./GrokBuildSettings.tsx";
 import type { GrokBuildSettingsKey } from "./locales.ts";
 import { en, zh } from "./locales.ts";
+import { parseSettingsTabTarget } from "./parsers.ts";
 import {
 	createCurrentModelReader,
 	type ModelDirectoriesLike,
@@ -31,7 +32,8 @@ declare module "@deepseek-ai/dsh-client-ui-slots" {
 export const name = "dsh-grok-build-client";
 export const inject = ["locale"];
 
-function IndependentSettingsEntry({
+/** Standalone Settings dialog and trigger; exported for tests. */
+export function IndependentSettingsEntry({
 	t,
 	hideTrigger = false,
 }: {
@@ -46,11 +48,11 @@ function IndependentSettingsEntry({
 	const dialog = useRef<HTMLDivElement>(null);
 	useEffect(() => {
 		const openTarget = (event: Event) => {
-			const tab = (event as CustomEvent<{ tab?: string }>).detail?.tab;
-			if (!tab || !["accounts", "providers", "capabilities", "gateway", "search"].includes(tab)) return;
+			const tab = parseSettingsTabTarget((event as CustomEvent<{ tab?: string }>).detail?.tab);
+			if (tab === undefined) return;
 			if (document.querySelector("[data-dsh-coding-oauth=management]")) return;
 			previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-			setTargetTab(tab === "providers" ? "accounts" : (tab as SettingsTabId));
+			setTargetTab(tab);
 			setOpen(true);
 		};
 		window.addEventListener("usage-stats:open-settings", openTarget);
