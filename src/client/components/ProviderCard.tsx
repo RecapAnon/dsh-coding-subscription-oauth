@@ -5,6 +5,7 @@ import { AccountRename } from "./AccountRename.tsx";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { ACCOUNT_LABEL_MAX_LENGTH, ACCOUNT_LIMIT, SOURCE_REASON_KEY } from "../constants.ts";
 import { methodLabel, orderedLoginMethods, shouldShowPerCardSourceReason, usageWindowLabelKey } from "../display.ts";
+import type { GrokBuildSettingsKey } from "../locales.ts";
 import { formatEpoch, looksSecret, modelFields, usageHasVisibleFields } from "../parsers.ts";
 import {
 	bodyStyle,
@@ -40,6 +41,13 @@ import { Badge } from "./Badge.tsx";
 import { CopyButton } from "./CopyButton.tsx";
 import { ProgressBar } from "./ProgressBar.tsx";
 import { ProviderIcon } from "./ProviderIcons.tsx";
+
+/** Heading of each subscription's quota section. */
+const USAGE_TITLE_KEYS: Partial<Record<ProviderCardDefinition["slug"], GrokBuildSettingsKey>> = {
+	codex: "usageTitle",
+	kimi: "kimiUsageTitle",
+	claude: "claudeUsageTitle",
+};
 
 export interface ProviderCardProps {
 	capabilitiesPanel?: ReactNode;
@@ -273,8 +281,9 @@ export function ProviderCard({
 		return available.filter((id) => id.toLowerCase().includes(query));
 	}, [available, modelFilter]);
 
-	const isUsageActive =
-		(definition.slug === "codex" && showUsage) || (definition.slug === "kimi" && showUsage && usage !== undefined);
+	// The parent only turns `showUsage` on for a signed-in subscription that
+	// reports quota, so every provider shows loading, errors, and data alike.
+	const isUsageActive = showUsage && definition.slug !== "grok";
 	// The aggregate bar is only a distinct metric when the vendor reports a spend
 	// / individual limit. Otherwise it duplicated `rateLimits[0]`, which is how the
 	// Kimi card ended up drawing its 5-hour window twice.
@@ -793,7 +802,7 @@ export function ProviderCard({
 					{isUsageActive ? (
 						<div style={nestedStyle}>
 							<p style={{ ...bodyStyle, color: "var(--dsw-alias-label-primary)" }}>
-								{t(definition.slug === "kimi" ? "kimiUsageTitle" : "usageTitle")}
+								{t(USAGE_TITLE_KEYS[definition.slug] ?? "usageTitle")}
 							</p>
 							{usageError === undefined ? null : (
 								<p style={{ ...bodyStyle, color: "var(--dsw-alias-state-error-primary)" }} role="alert">

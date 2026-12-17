@@ -135,3 +135,49 @@ describe("usageWindowLabelKey", () => {
 		expect(usageWindowLabelKey(86_400)).toBe("usageRateLimit");
 	});
 });
+
+describe("quota section per subscription", () => {
+	function cardFor(slug: "codex" | "kimi" | "claude" | "grok", overrides: Partial<ProviderCardProps> = {}) {
+		const base = props(kimiUsage());
+		return createElement(ProviderCard, {
+			...base,
+			definition: PROVIDERS.find((item) => item.slug === slug)!,
+			providerStatus: { ...signedIn, provider: slug === "grok" ? "kimi" : slug } as ProviderCardProps["providerStatus"],
+			...overrides,
+		});
+	}
+
+	it("titles the Claude quota section and draws its windows with per-model names", () => {
+		render(
+			cardFor("claude", {
+				usage: {
+					rateLimits: [
+						{ id: "session", windows: [{ usedPercent: 12, windowSeconds: 18_000 }] },
+						{ id: "weekly_all", windows: [{ usedPercent: 79, windowSeconds: 604_800 }] },
+						{ id: "weekly_scoped:fable", name: "Fable", windows: [{ usedPercent: 25, windowSeconds: 604_800 }] },
+					],
+				},
+			}),
+		);
+		expect(screen.getByText(en.claudeUsageTitle)).toBeTruthy();
+		expect(screen.getAllByRole("progressbar")).toHaveLength(3);
+		expect(screen.getByText("Fable")).toBeTruthy();
+	});
+
+	it("shows the same loading and error states for every subscription", () => {
+		for (const slug of ["codex", "kimi", "claude"] as const) {
+			const view = render(cardFor(slug, { usage: undefined, usageLoading: true }));
+			expect(screen.getByText(en.usageLoading)).toBeTruthy();
+			view.unmount();
+			const failed = render(cardFor(slug, { usage: undefined, usageError: "Claude is limiting quota checks" }));
+			expect(screen.getByRole("alert").textContent).toBe("Claude is limiting quota checks");
+			failed.unmount();
+		}
+	});
+
+	it("shows no quota section when the parent hides it", () => {
+		render(cardFor("claude", { showUsage: false }));
+		expect(screen.queryByText(en.claudeUsageTitle)).toBeNull();
+		expect(screen.queryAllByRole("progressbar")).toHaveLength(0);
+	});
+});

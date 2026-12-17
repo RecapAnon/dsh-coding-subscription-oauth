@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	emptyCapabilitySettings,
 	mergeSources,
 	parseCapabilities,
 	parseCapabilitySettings,
@@ -36,6 +37,12 @@ describe("client parsers", () => {
 			expect.objectContaining({ codexImagesAnyModel: true }),
 		);
 		expect(parseCapabilitySettings({})).toEqual(expect.objectContaining({ codexImagesAnyModel: false }));
+	});
+
+	it("parses the Codex quota display as default-on, matching the server schema", () => {
+		expect(parseCapabilitySettings({})).toEqual(expect.objectContaining({ codexUsage: true }));
+		expect(parseCapabilitySettings({ codexUsage: false })).toEqual(expect.objectContaining({ codexUsage: false }));
+		expect(emptyCapabilitySettings().codexUsage).toBe(true);
 	});
 
 	it("parses capability snapshots", () => {

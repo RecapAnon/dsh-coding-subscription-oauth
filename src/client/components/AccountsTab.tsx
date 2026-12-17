@@ -23,8 +23,8 @@ import type {
 	ProviderSlug,
 	SourcePreview,
 	SourceStatus,
-	UsageView,
 } from "../types.ts";
+import { HIDDEN_PROVIDER_USAGE, type ProviderUsageState, type UsageProviderSlug } from "../useProviderUsage.ts";
 import { Badge } from "./Badge.tsx";
 import { CliPullPreview } from "./CliPullPreview.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
@@ -53,13 +53,8 @@ export interface AccountsTabProps {
 	codeInputs: Partial<Record<ProviderSlug, string>>;
 	popupBlocked: Partial<Record<ProviderSlug, boolean>>;
 	expandedProviders: Partial<Record<ProviderSlug, boolean>>;
-	showUsage: boolean;
-	usage: UsageView | undefined;
-	usageError: string | undefined;
-	usageLoading: boolean;
-	kimiUsage?: UsageView | undefined;
-	kimiUsageError?: string | undefined;
-	kimiUsageLoading?: boolean;
+	/** Quota state per subscription; a provider without an entry shows no quota. */
+	usageByProvider: Partial<Record<UsageProviderSlug, ProviderUsageState>>;
 	onSignIn: (slug: ProviderSlug, method: LoginMethod, targetAccountId?: string) => void | Promise<void>;
 	onSignOut: (slug: ProviderSlug) => void;
 	onCancelLogin: (slug: ProviderSlug) => void;
@@ -102,13 +97,7 @@ export function AccountsTab({
 	codeInputs,
 	popupBlocked,
 	expandedProviders,
-	showUsage,
-	usage,
-	usageError,
-	usageLoading,
-	kimiUsage,
-	kimiUsageError,
-	kimiUsageLoading,
+	usageByProvider,
 	onSignIn,
 	onSignOut,
 	onCancelLogin,
@@ -336,6 +325,10 @@ export function AccountsTab({
 				{PROVIDERS.filter((d) => selectedProvider === d.slug).map((definition) => {
 					const providerStatus = status.providers[definition.slug];
 					const expanded = providerStatus.status === "signing-in" || expandedProviders[definition.slug] === true;
+					const usage =
+						definition.slug === "grok"
+							? HIDDEN_PROVIDER_USAGE
+							: (usageByProvider[definition.slug] ?? HIDDEN_PROVIDER_USAGE);
 					return (
 						<Fragment key={definition.slug}>
 							<ProviderCard
@@ -355,10 +348,10 @@ export function AccountsTab({
 								popupBlocked={popupBlocked[definition.slug] === true}
 								expanded={expanded}
 								source={sources?.find((entry) => entry.kind === definition.slug)}
-								showUsage={definition.slug === "kimi" ? true : showUsage}
-								usage={definition.slug === "kimi" ? kimiUsage : usage}
-								usageError={definition.slug === "kimi" ? kimiUsageError : usageError}
-								usageLoading={definition.slug === "kimi" ? (kimiUsageLoading ?? false) : usageLoading}
+								showUsage={usage.show}
+								usage={usage.usage}
+								usageError={usage.error}
+								usageLoading={usage.loading}
 								onSignIn={(method, targetAccountId) => onSignIn(definition.slug, method, targetAccountId)}
 								onSignOut={() => {
 									onSignOut(definition.slug);

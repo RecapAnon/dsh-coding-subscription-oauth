@@ -54,21 +54,26 @@ export interface AccountUsageDisplay {
 }
 
 export interface ProviderUsageDisplay {
-	provider: "codex" | "kimi";
+	provider: UsageProviderKey;
 	name: string;
 	accounts: AccountUsageDisplay[];
 }
+
+export type UsageProviderKey = "codex" | "kimi" | "claude";
 
 /**
  * Map an LLM route or provider id onto the badge's provider key. The model
  * selector's group ids are the plugin's own routes, so this is the bridge
  * between "which model is selected" and "which subscription it spends"; an
- * unknown value is a model outside every supported subscription.
+ * unknown value is a model outside every supported subscription. Claude maps
+ * from this plugin's route only: the bare `anthropic` provider id is also the
+ * Anthropic API-key route, which does not spend the subscription.
  */
-export function providerKeyOf(provider: string | undefined): "codex" | "kimi" | undefined {
+export function providerKeyOf(provider: string | undefined): UsageProviderKey | undefined {
 	if (!provider) return undefined;
 	if (provider === "codex" || provider === "codex-oauth" || provider === "openai-codex") return "codex";
 	if (provider === "kimi" || provider === "kimi-code-oauth" || provider === "kimi-coding") return "kimi";
+	if (provider === "claude" || provider === "claude-code-oauth") return "claude";
 	return undefined;
 }
 
@@ -167,7 +172,8 @@ function convertUsageViewToWindows(usage: UsageView): UsageWindowDisplay[] {
 /**
  * The plugin's routes serve already-normalized payloads: `GET /oauth/usage` and
  * `GET /kimi/usage` return the `KimiUsage` projection, while the codex share is
- * the camelCase `CodexUsage` projection `parseUsage` reads directly. Re-parsing
+ * the camelCase `CodexUsage` projection `parseUsage` reads directly (the Claude
+ * share uses the same camelCase shape). Re-parsing
  * the Kimi projection as the provider's raw `/usages` document (the pre-fix
  * behaviour) dropped every window and hid the badge.
  */
@@ -221,6 +227,7 @@ export function SubscriptionUsageBadge({ currentModel, t }: SubscriptionUsageBad
 				providers?: {
 					codex?: { supported: boolean; usage?: unknown };
 					kimi?: { supported: boolean; usage?: unknown };
+					claude?: { supported: boolean; usage?: unknown };
 				};
 			}>(SUBSCRIPTION_USAGE_PATH).catch(() => undefined);
 
@@ -266,6 +273,18 @@ export function SubscriptionUsageBadge({ currentModel, t }: SubscriptionUsageBad
 					accounts: [
 						{ key: "default", isDefault: true, windows: kimiWindows, extraLabel, fetchedAt: kimiUsage.fetchedAt },
 					],
+				});
+			}
+
+			// 3. Claude (same camelCase projection as Codex). Every build that knows
+			// Claude quota also answers it in the aggregate, so there is no
+			// per-provider fallback to try.
+			const claudeWindows = codexWindowsOf(res?.providers?.claude?.usage);
+			if (claudeWindows.length > 0) {
+				newDisplays.push({
+					provider: "claude",
+					name: "Claude",
+					accounts: [{ key: "default", isDefault: true, windows: claudeWindows }],
 				});
 			}
 

@@ -14,6 +14,7 @@ import {
 	ACCOUNTS_RENAME_PATH,
 	ACCOUNTS_SET_ACTIVE_PATH,
 	CAPABILITIES_PATH,
+	CLAUDE_USAGE_PATH,
 	CODEX_USAGE_PATH,
 	IMAGINE_CREDENTIAL_PATH,
 	KIMI_USAGE_PATH,
@@ -57,8 +58,8 @@ import type {
 	SourceKind,
 	SourcePreview,
 	SourceStatus,
-	UsageView,
 } from "./types.ts";
+import { useProviderUsage } from "./useProviderUsage.ts";
 
 export type { GrokBuildSettingsInjected, GrokBuildSettingsProps } from "./types.ts";
 
@@ -97,12 +98,6 @@ export function GrokBuildSettings({ t, close, initialTab }: GrokBuildSettingsPro
 	const [capabilitiesError, setCapabilitiesError] = useState<string | undefined>(undefined);
 	const [capabilitiesBusy, setCapabilitiesBusy] = useState(false);
 	const [capabilitiesLoaded, setCapabilitiesLoaded] = useState(false);
-	const [usage, setUsage] = useState<UsageView | undefined>(undefined);
-	const [usageError, setUsageError] = useState<string | undefined>(undefined);
-	const [usageLoading, setUsageLoading] = useState(false);
-	const [kimiUsage, setKimiUsage] = useState<UsageView | undefined>(undefined);
-	const [kimiUsageError, setKimiUsageError] = useState<string | undefined>(undefined);
-	const [kimiUsageLoading, setKimiUsageLoading] = useState(false);
 	const [imagine, setImagine] = useState<ImagineCredentialView | undefined>(undefined);
 	const [imagineError, setImagineError] = useState<string | undefined>(undefined);
 	const [activeTab, setActiveTab] = useState<SettingsTabId>(initialTab ?? "accounts");
@@ -156,31 +151,36 @@ export function GrokBuildSettings({ t, close, initialTab }: GrokBuildSettingsPro
 		}
 	}, [t]);
 
-	const refreshUsage = useCallback(async () => {
-		setUsageLoading(true);
-		try {
-			setUsage(parseUsage(await jsonRequest<unknown>(CODEX_USAGE_PATH)));
-			setUsageError(undefined);
-		} catch (error: unknown) {
-			setUsage(undefined);
-			setUsageError(error instanceof Error ? error.message : t("usageUnavailable"));
-		} finally {
-			setUsageLoading(false);
-		}
-	}, [t]);
-
-	const refreshKimiUsage = useCallback(async () => {
-		setKimiUsageLoading(true);
-		try {
-			setKimiUsage(parseKimiUsageView(await jsonRequest<unknown>(KIMI_USAGE_PATH)));
-			setKimiUsageError(undefined);
-		} catch (error: unknown) {
-			setKimiUsage(undefined);
-			setKimiUsageError(error instanceof Error ? error.message : t("usageUnavailable"));
-		} finally {
-			setKimiUsageLoading(false);
-		}
-	}, [t]);
+	// Quota on each subscription card follows the active account. Codex also
+	// honours its "Show Codex quota" capability switch (on by default).
+	const activeAccountOf = (slug: "codex" | "kimi" | "claude"): string | undefined => {
+		const provider = status?.providers[slug];
+		return provider?.status === "signed-in" ? provider.activeAccountId : undefined;
+	};
+	const codexAccount = activeAccountOf("codex");
+	const kimiAccount = activeAccountOf("kimi");
+	const claudeAccount = activeAccountOf("claude");
+	const codexUsage = useProviderUsage(
+		CODEX_USAGE_PATH,
+		parseUsage,
+		codexAccount !== undefined && capabilities?.value.codexUsage === true,
+		codexAccount,
+		t("usageUnavailable"),
+	);
+	const kimiUsage = useProviderUsage(
+		KIMI_USAGE_PATH,
+		parseKimiUsageView,
+		kimiAccount !== undefined,
+		kimiAccount,
+		t("usageUnavailable"),
+	);
+	const claudeUsage = useProviderUsage(
+		CLAUDE_USAGE_PATH,
+		parseUsage,
+		claudeAccount !== undefined,
+		claudeAccount,
+		t("usageUnavailable"),
+	);
 
 	// Accounts: status immediately; sources shortly after (non-blocking for first paint).
 	useEffect(() => {
@@ -236,28 +236,6 @@ export function GrokBuildSettings({ t, close, initialTab }: GrokBuildSettingsPro
 			window.clearInterval(timer);
 		};
 	}, [refresh, status]);
-
-	useEffect(() => {
-		const signedIn = status?.providers.codex.status === "signed-in";
-		if (capabilities?.value.codexUsage === true && signedIn) {
-			void refreshUsage();
-			return;
-		}
-		setUsage(undefined);
-		setUsageError(undefined);
-		setUsageLoading(false);
-	}, [capabilities?.value.codexUsage, refreshUsage, status?.providers.codex.status]);
-
-	useEffect(() => {
-		const signedIn = status?.providers.kimi.status === "signed-in";
-		if (signedIn) {
-			void refreshKimiUsage();
-			return;
-		}
-		setKimiUsage(undefined);
-		setKimiUsageError(undefined);
-		setKimiUsageLoading(false);
-	}, [refreshKimiUsage, status?.providers.kimi.status]);
 
 	const signIn = async (provider: ProviderSlug, method: LoginMethod, targetAccountId?: string): Promise<void> => {
 		const popup = window.open("about:blank", "_blank");
@@ -493,8 +471,6 @@ export function GrokBuildSettings({ t, close, initialTab }: GrokBuildSettingsPro
 		}
 	};
 
-	const showUsage = capabilities?.value.codexUsage === true && status?.providers.codex.status === "signed-in";
-
 	const tabHints = useMemo((): readonly SettingsTabHint[] => {
 		const hints: SettingsTabHint[] = [];
 		if (status !== undefined) {
@@ -608,13 +584,7 @@ export function GrokBuildSettings({ t, close, initialTab }: GrokBuildSettingsPro
 						codeInputs={codeInputs}
 						popupBlocked={popupBlocked}
 						expandedProviders={expandedProviders}
-						showUsage={showUsage === true}
-						usage={usage}
-						usageError={usageError}
-						usageLoading={usageLoading}
-						kimiUsage={kimiUsage}
-						kimiUsageError={kimiUsageError}
-						kimiUsageLoading={kimiUsageLoading}
+						usageByProvider={{ codex: codexUsage, kimi: kimiUsage, claude: claudeUsage }}
 						onSignIn={(slug, method, targetAccountId) => signIn(slug, method, targetAccountId)}
 						onSignOut={(slug) => {
 							void signOut(slug);

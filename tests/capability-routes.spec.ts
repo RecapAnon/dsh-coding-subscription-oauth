@@ -271,7 +271,8 @@ describe("GET /plugins/dsh-grok-build/capabilities", () => {
 		expect(snapshot.value.codexSearch).toBe(false);
 		expect(snapshot.value.codexImages).toBe(false);
 		expect(snapshot.value.codexImageEdits).toBe(false);
-		expect(snapshot.value.codexUsage).toBe(false);
+		// The read-only quota display is the one switch that starts on.
+		expect(snapshot.value.codexUsage).toBe(true);
 		expect(snapshot.value.codexFast).toBe(false);
 		expect(snapshot.value.grokImagineImage).toBe(false);
 		expect(snapshot.value.grokImagineVideo).toBe(false);
@@ -448,9 +449,12 @@ describe("same-origin trust checks", () => {
 });
 
 describe("optional capability read surfaces", () => {
-	it("returns 404/disabled when Codex usage is default-off and never calls usage()", async () => {
+	it("returns 404/disabled when Codex usage is switched off and never calls usage()", async () => {
 		let called = 0;
+		const controller = new FakeController();
+		controller.value = { ...DEFAULT_CAPABILITY_SETTINGS, codexUsage: false };
 		const { routes } = createHarness({
+			controller,
 			usage: () => {
 				called += 1;
 				return { remaining: 9 };
@@ -460,6 +464,13 @@ describe("optional capability read surfaces", () => {
 		expect(response.status).toBe(404);
 		expect(response.body).toEqual({ error: "disabled" });
 		expect(called).toBe(0);
+	});
+
+	it("serves Codex usage with the default settings", async () => {
+		const { routes } = createHarness({ usage: () => ({ rateLimits: [], fetchedAt: 1 }) });
+		const response = await invoke(routes.get(CODEX_USAGE_PATH), request("GET"));
+		expect(response.status).toBe(200);
+		expect(response.body).toEqual({ rateLimits: [], fetchedAt: 1 });
 	});
 
 	it("redacts internal 500 diagnostics from optional read surfaces", async () => {

@@ -198,7 +198,64 @@ it("maps every supported route id onto its provider key", () => {
 	expect(providerKeyOf("openai-codex")).toBe("codex");
 	expect(providerKeyOf("kimi-code-oauth")).toBe("kimi");
 	expect(providerKeyOf("kimi-coding")).toBe("kimi");
+	expect(providerKeyOf("claude-code-oauth")).toBe("claude");
+	// The bare `anthropic` route is the API-key provider, not the subscription.
+	expect(providerKeyOf("anthropic")).toBeUndefined();
 	expect(providerKeyOf("grok-build")).toBeUndefined();
 	expect(providerKeyOf("deepseek-account")).toBeUndefined();
 	expect(providerKeyOf(undefined)).toBeUndefined();
+});
+
+/** `ClaudeUsage` projection served by the aggregate (same camelCase shape as Codex). */
+const claudePayload = {
+	rateLimits: [
+		{ id: "session", windows: [{ usedPercent: 12, remainingPercent: 88, windowSeconds: 18_000 }] },
+		{ id: "weekly_all", windows: [{ usedPercent: 79, remainingPercent: 21, windowSeconds: 604_800 }] },
+		{ id: "weekly_scoped:fable", name: "Fable", windows: [{ usedPercent: 25, remainingPercent: 75, windowSeconds: 604_800 }] },
+	],
+	fetchedAt: 1_791_113_203_417,
+};
+
+it("renders the Claude pill from the aggregate while a Claude subscription model is selected", async () => {
+	const requested = stubFetch({
+		[SUBSCRIPTION_USAGE_PATH]: {
+			providers: {
+				codex: { supported: true, usage: codexPayload },
+				kimi: { supported: false },
+				claude: { supported: true, usage: claudePayload },
+			},
+		},
+	});
+	render(createElement(SubscriptionUsageBadge, { currentModel: selectsModel("claude-code-oauth", "claude-opus-5-5") }));
+	const pill = await screen.findByRole("button", { name: /Subscription usage · Claude/u });
+	expect(pill.textContent).toContain("Claude");
+	expect(pill.textContent).toContain("12%");
+	expect(pill.textContent).toContain("79%");
+	expect(pill.textContent).toContain("+1");
+	expect(pill.textContent).not.toContain("Codex");
+	expect(requested).toEqual([SUBSCRIPTION_USAGE_PATH]);
+
+	pill.click();
+	const panel = await waitFor(() => {
+		const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Subscription usage"]');
+		expect(dialog).not.toBeNull();
+		return dialog!;
+	});
+	expect(panel.textContent).toContain("Weekly · Fable");
+	expect(panel.textContent).toContain("25%");
+});
+
+it("shows no Claude pill when the aggregate reports Claude as unsupported", async () => {
+	const requested = stubFetch({
+		[SUBSCRIPTION_USAGE_PATH]: {
+			providers: { codex: { supported: true, usage: codexPayload }, kimi: { supported: false }, claude: { supported: false } },
+		},
+	});
+	render(createElement(SubscriptionUsageBadge, { currentModel: selectsModel("claude-code-oauth", "claude-opus-5-5") }));
+	await waitFor(() => expect(requested).toContain(SUBSCRIPTION_USAGE_PATH));
+	// Let the answer and the model selection settle before asserting the absence.
+	await new Promise((resolve) => setTimeout(resolve, 50));
+	expect(screen.queryByRole("button")).toBeNull();
+	// The Codex share is not shown in Claude's place.
+	expect(document.body.textContent).not.toContain("Codex");
 });

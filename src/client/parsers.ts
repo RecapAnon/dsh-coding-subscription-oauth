@@ -166,7 +166,7 @@ export function emptyCapabilitySettings(): CapabilitySettingsView {
 		codexImages: false,
 		codexImageEdits: false,
 		codexImagesAnyModel: false,
-		codexUsage: false,
+		codexUsage: true,
 		codexFast: false,
 		grokImagineImage: false,
 		grokImagineVideo: false,
@@ -184,7 +184,8 @@ export function parseCapabilitySettings(value: unknown): CapabilitySettingsView 
 		codexImages: source["codexImages"] === true,
 		codexImageEdits: source["codexImageEdits"] === true,
 		codexImagesAnyModel: source["codexImagesAnyModel"] === true,
-		codexUsage: source["codexUsage"] === true,
+		// The only switch that defaults on, so only an explicit `false` turns it off.
+		codexUsage: source["codexUsage"] !== false,
 		codexFast: source["codexFast"] === true,
 		grokImagineImage: source["grokImagineImage"] === true,
 		grokImagineVideo: source["grokImagineVideo"] === true,

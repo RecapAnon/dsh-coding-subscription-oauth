@@ -68,14 +68,17 @@ export const CAPABILITY_SETTINGS_BOUNDS = {
 	},
 } as const;
 
-/** Schema defaults: every flag off, every limit at its conservative default. */
+/**
+ * Schema defaults: every flag off except the read-only Codex quota display,
+ * every limit at its conservative default.
+ */
 export const DEFAULT_CAPABILITY_SETTINGS: CapabilitySettings = Object.freeze({
 	codexSearch: false,
 	kimiSearch: false,
 	codexImages: false,
 	codexImageEdits: false,
 	codexImagesAnyModel: false,
-	codexUsage: false,
+	codexUsage: true,
 	codexFast: false,
 	grokImagineImage: false,
 	grokImagineVideo: false,
@@ -94,7 +97,7 @@ export const CapabilitySettingsSchema = Schema.object({
 	codexImages: Schema.boolean().default(false),
 	codexImageEdits: Schema.boolean().default(false),
 	codexImagesAnyModel: Schema.boolean().default(false),
-	codexUsage: Schema.boolean().default(false),
+	codexUsage: Schema.boolean().default(true),
 	codexFast: Schema.boolean().default(false),
 	grokImagineImage: Schema.boolean().default(false),
 	grokImagineVideo: Schema.boolean().default(false),
@@ -368,7 +371,7 @@ export function resolveCapabilitySettings(
 }
 
 /**
- * Admit a candidate section: known keys only, flags default off, limits clamped,
+ * Admit a candidate section: known keys only, flags at their schema defaults, limits clamped,
  * secret-shaped keys dropped. Used for both reads and the structural schema.
  */
 export function normalizeCapabilitySettings(input?: unknown): CapabilitySettings {

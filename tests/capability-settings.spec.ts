@@ -151,7 +151,7 @@ class FakeSettingsService implements CapabilitySettingsService {
 }
 
 describe("capability settings schema", () => {
-	it("defaults every flag off and every limit to its conservative bound default", () => {
+	it("defaults every flag off except the read-only Codex quota, and every limit to its bound default", () => {
 		expect(normalizeCapabilitySettings(undefined)).toEqual(DEFAULT_CAPABILITY_SETTINGS);
 		expect(normalizeCapabilitySettings({})).toEqual(DEFAULT_CAPABILITY_SETTINGS);
 		expect(capabilityFlags(DEFAULT_CAPABILITY_SETTINGS)).toEqual({
@@ -160,7 +160,7 @@ describe("capability settings schema", () => {
 			codexImages: false,
 			codexImageEdits: false,
 			codexImagesAnyModel: false,
-			codexUsage: false,
+			codexUsage: true,
 			codexFast: false,
 			grokImagineImage: false,
 			grokImagineVideo: false,
@@ -377,8 +377,8 @@ describe("CapabilitySettingsController with a 0.2.x form provider", () => {
 			volatileSection: () => live,
 		});
 		expect(controller.current()).toEqual({ ...DEFAULT_CAPABILITY_SETTINGS, codexSearch: true, imageCount: 4 });
-		live = { codexUsage: true };
-		expect(controller.current()).toEqual({ ...DEFAULT_CAPABILITY_SETTINGS, codexUsage: true });
+		live = { codexUsage: false };
+		expect(controller.current()).toEqual({ ...DEFAULT_CAPABILITY_SETTINGS, codexUsage: false });
 	});
 
 	it("writes to the configured entry id even before describe() lists the entry", async () => {
