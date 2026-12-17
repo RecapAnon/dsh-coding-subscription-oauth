@@ -56,7 +56,10 @@ export declare const CAPABILITY_SETTINGS_BOUNDS: {
         readonly default: number;
     };
 };
-/** Schema defaults: every flag off, every limit at its conservative default. */
+/**
+ * Schema defaults: every flag off except the read-only Codex quota display,
+ * every limit at its conservative default.
+ */
 export declare const DEFAULT_CAPABILITY_SETTINGS: CapabilitySettings;
 /**
  * Real Schemastery schema registered with the Host settings service. Defaults
@@ -260,7 +263,7 @@ export declare function capabilityLimits(settings: CapabilitySettings): Pick<Cap
 /** Layer schema defaults, then YAML/composition `base`, then the user section. */
 export declare function resolveCapabilitySettings(base?: CapabilitySettingsPatch | undefined, user?: CapabilitySettingsPatch | undefined): CapabilitySettings;
 /**
- * Admit a candidate section: known keys only, flags default off, limits clamped,
+ * Admit a candidate section: known keys only, flags at their schema defaults, limits clamped,
  * secret-shaped keys dropped. Used for both reads and the structural schema.
  */
 export declare function normalizeCapabilitySettings(input?: unknown): CapabilitySettings;

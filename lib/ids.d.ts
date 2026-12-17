@@ -8,6 +8,7 @@ export declare const CODING_OAUTH_ACCOUNTS_REMOVE_PATH: "/plugins/dsh-grok-build
 export declare const CODING_OAUTH_ACCOUNTS_RENAME_PATH: "/plugins/dsh-grok-build/oauth/accounts/rename";
 export declare const CODING_OAUTH_SUBSCRIPTION_USAGE_PATH: "/plugins/dsh-grok-build/oauth/usage";
 export declare const KIMI_USAGE_PATH: "/plugins/dsh-grok-build/kimi/usage";
+export declare const CLAUDE_USAGE_PATH: "/plugins/dsh-grok-build/claude/usage";
 /** Effective DSH web search provider pin, read and written through the profile config editor. */
 export declare const SEARCH_PROVIDER_PATH: "/plugins/dsh-grok-build/web/search-provider";
 //# sourceMappingURL=ids.d.ts.map
