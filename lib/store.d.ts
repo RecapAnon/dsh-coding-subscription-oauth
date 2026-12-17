@@ -46,7 +46,7 @@ export interface AccountSummary {
 export declare function isValidAccountId(value: unknown): value is AccountId;
 /**
  * Normalize an operator-chosen account label. The label is trimmed; an empty
- * result clears the label (`undefined`). Control characters are rejected even
+ * result clears the label (`undefined`). Invisible and control characters are rejected even
  * at the edges, so a stray newline is never silently dropped.
  */
 export declare function normalizeAccountLabel(value: unknown): string | undefined;
