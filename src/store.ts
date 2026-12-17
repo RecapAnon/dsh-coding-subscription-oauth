@@ -23,7 +23,8 @@ const MAX_ACCOUNTS = OAUTH_MAX_ACCOUNTS;
 export const OAUTH_ACCOUNT_LABEL_MAX_LENGTH = 64;
 const LEGACY_ACCOUNT_ID = "legacy";
 const ACCOUNT_ID_PATTERN = /^[A-Za-z0-9._:@+-]+$/u;
-const CONTROL_CHARACTER_PATTERN = /\p{Cc}/u;
+/** Control, format (bidi overrides, zero-width), line- and paragraph-separator characters. */
+const INVISIBLE_CHARACTER_PATTERN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 const UNCHANGED = Symbol("unchanged");
 
 /** How a login or import writes into the multi-account document. */
@@ -47,8 +48,13 @@ export class AccountOperationError extends Error {
 		this.name = "AccountOperationError";
 	}
 }
+/**
+ * In-memory version of one account for re-authorize conflict checks. Covers identity and credential only:
+ * a label rename must not invalidate a pending re-authorize of the same account.
+ */
 function accountVersion(account: AccountRecord): string {
-	return createHash("sha256").update(JSON.stringify(account)).digest("base64url");
+	const { id, credential, createdAt } = account;
+	return createHash("sha256").update(JSON.stringify({ id, credential, createdAt })).digest("base64url");
 }
 
 /** Non-empty account id; max 128; restricted charset for path-safe operator labels. */
@@ -81,15 +87,15 @@ export function isValidAccountId(value: unknown): value is AccountId {
 
 /**
  * Normalize an operator-chosen account label. The label is trimmed; an empty
- * result clears the label (`undefined`). Control characters are rejected even
+ * result clears the label (`undefined`). Invisible and control characters are rejected even
  * at the edges, so a stray newline is never silently dropped.
  */
 export function normalizeAccountLabel(value: unknown): string | undefined {
 	if (typeof value !== "string") {
 		throw new AccountOperationError("account-label-invalid", "label must be a string");
 	}
-	if (CONTROL_CHARACTER_PATTERN.test(value)) {
-		throw new AccountOperationError("account-label-invalid", "label must not contain control characters");
+	if (INVISIBLE_CHARACTER_PATTERN.test(value)) {
+		throw new AccountOperationError("account-label-invalid", "label must not contain invisible or control characters");
 	}
 	const trimmed = value.trim();
 	if (trimmed.length === 0) return undefined;

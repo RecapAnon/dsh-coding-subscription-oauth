@@ -448,6 +448,26 @@ describe("Coding OAuth account rename route", () => {
 		["too long", { provider: "claude", accountId: "acct-0000000000000002", label: "x".repeat(65) }, /at most 64/u],
 		["control characters", { provider: "claude", accountId: "acct-0000000000000002", label: "a\u0007b" }, /control/u],
 		[
+			"a bidi override (U+202E)",
+			{ provider: "claude", accountId: "acct-0000000000000002", label: "a\u202Eb" },
+			/invisible/u,
+		],
+		[
+			"a zero-width space (U+200B)",
+			{ provider: "claude", accountId: "acct-0000000000000002", label: "a\u200Bb" },
+			/invisible/u,
+		],
+		[
+			"a line separator (U+2028)",
+			{ provider: "claude", accountId: "acct-0000000000000002", label: "a\u2028b" },
+			/invisible/u,
+		],
+		[
+			"65 emoji",
+			{ provider: "claude", accountId: "acct-0000000000000002", label: "\u{1F600}".repeat(65) },
+			/at most 64/u,
+		],
+		[
 			"non-string label",
 			{ provider: "claude", accountId: "acct-0000000000000002", label: 7 },
 			/label must be a string/u,
@@ -472,12 +492,25 @@ describe("Coding OAuth account rename route", () => {
 	}
 
 	it("returns 404 for an unknown account and for an account of another provider", async () => {
-		const { rename } = await renameFixture();
+		const { rename, claudePath } = await renameFixture();
+		const before = await readFile(claudePath);
 		const unknown = await call(rename, { provider: "claude", accountId: "acct-ffffffffffffffff", label: "Work" });
 		expect(unknown.status).toBe(404);
+		expect((await readFile(claudePath)).equals(before)).toBe(true);
 		const wrongProvider = await call(rename, { provider: "codex", accountId: "acct-0000000000000002", label: "Work" });
 		expect(wrongProvider.status).toBe(404);
 		expect(wrongProvider.text).not.toContain(secretAccess);
+		expect((await readFile(claudePath)).equals(before)).toBe(true);
+	});
+
+	it("accepts 64 emoji end to end, counting code points rather than UTF-16 units", async () => {
+		const { rename, claude } = await renameFixture();
+		const label = "\u{1F600}".repeat(64);
+		expect(label.length).toBe(128);
+		const result = await call(rename, { provider: "claude", accountId: "acct-0000000000000002", label });
+		expect(result.status).toBe(200);
+		expect(result.json.account).toEqual({ id: "acct-0000000000000002", label, expires: expect.any(Number) });
+		expect(await claude.listAccounts()).toContainEqual(expect.objectContaining({ label }));
 	});
 
 	it("rejects malformed JSON, oversized bodies and non-POST methods", async () => {

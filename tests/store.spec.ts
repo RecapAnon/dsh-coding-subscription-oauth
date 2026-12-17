@@ -658,8 +658,18 @@ describe("OAuthCredentialFileStore account labels", () => {
 		expect(() => normalizeAccountLabel("x".repeat(65))).toThrow(/at most 64 characters/u);
 		expect(() => normalizeAccountLabel("\u{1F600}".repeat(65))).toThrow(/at most 64 characters/u);
 		for (const value of ["line\nbreak", "tab\there", "bell\u0007", "trailing\n", "\u007f", "c1\u0085"]) {
-			expect(() => normalizeAccountLabel(value)).toThrow(/control characters/u);
+			expect(() => normalizeAccountLabel(value)).toThrow(/invisible or control characters/u);
 		}
+		for (const value of [
+			"bidi\u202Eoverride",
+			"zero\u200Bwidth",
+			"line\u2028separator",
+			"para\u2029sep",
+			"\uFEFFbom",
+		]) {
+			expect(() => normalizeAccountLabel(value)).toThrow(/invisible or control characters/u);
+		}
+		expect(normalizeAccountLabel("Équipe 工作 \u{1F600}")).toBe("Équipe 工作 \u{1F600}");
 		for (const value of [undefined, null, 42, ["Work"], { label: "Work" }]) {
 			expect(() => normalizeAccountLabel(value)).toThrow(/must be a string/u);
 		}
@@ -728,6 +738,11 @@ describe("OAuthCredentialFileStore account labels", () => {
 		await expect(store.renameAccount("acct-b", "bad\u0000label")).rejects.toMatchObject({
 			code: "account-label-invalid",
 		});
+		for (const invisible of ["\u202E", "\u200B", "\u2028"]) {
+			await expect(store.renameAccount("acct-b", `Work${invisible}`)).rejects.toMatchObject({
+				code: "account-label-invalid",
+			});
+		}
 		await expect(store.renameAccount("acct-missing", "Work")).rejects.toMatchObject({ code: "account-not-found" });
 		await expect(store.renameAccount("has spaces", "Work")).rejects.toMatchObject({ code: "account-not-found" });
 		expect(await readFile(path, "utf8")).toBe(before);

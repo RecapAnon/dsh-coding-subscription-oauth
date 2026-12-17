@@ -121,3 +121,26 @@ it("a label survives re-authorization of the same account", async () => {
 	expect(await store.listAccounts()).toEqual([{ id: "a", label: "Work", expires: 2_000_000_000_000, accountId: "a" }]);
 	expect(await store.read("test-provider")).toEqual(credential("a", "renewed-a"));
 });
+it("renaming the target account during a pending re-authorize keeps it valid and keeps the new label", async () => {
+	const store = await fixture();
+	await store.persistLoginCredential(credential("b"), { mode: "add" });
+	const intent = await store.prepareLoginPersist({ mode: "reauthorize", targetAccountId: "a" });
+	await store.renameAccount("a", "Work");
+	await store.persistLoginCredential(credential("a", "renewed-a"), intent);
+	expect(await store.listAccounts()).toEqual([
+		{ id: "a", label: "Work", expires: 2_000_000_000_000, accountId: "a" },
+		{ id: "b", expires: 2_000_000_000_000, accountId: "b" },
+	]);
+	expect(await store.getActiveAccountId()).toBe("a");
+	expect(await store.read("test-provider")).toEqual(credential("a", "renewed-a"));
+});
+it("a credential change to the target still invalidates a pending re-authorize after a rename", async () => {
+	const store = await fixture();
+	const intent = await store.prepareLoginPersist({ mode: "reauthorize", targetAccountId: "a" });
+	await store.renameAccount("a", "Work");
+	await store.modify("test-provider", async () => credential("a", "refreshed-a"));
+	await expect(store.persistLoginCredential(credential("a", "late-a"), intent)).rejects.toMatchObject({
+		code: "account-conflict",
+	});
+	expect(await store.read("test-provider")).toEqual(credential("a", "refreshed-a"));
+});
