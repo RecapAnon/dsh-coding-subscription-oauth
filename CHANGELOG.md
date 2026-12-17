@@ -4,6 +4,15 @@ All notable changes to `dsh-coding-subscription-oauth` are documented here, foll
 
 ## Unreleased
 
+### Added
+
+- Show Claude Code (Pro/Max) quota for the active account. The plugin reads `GET https://api.anthropic.com/api/oauth/usage` (the endpoint Claude Code's own usage view reads) with the subscription OAuth token and the `oauth-2025-04-20` beta header, caches it for 60 seconds, retries once with a refreshed token after a 401, and reduces it to 5-hour, weekly and per-model weekly windows. The endpoint is not part of Anthropic's public API, so the parser accepts both the `limits[]` meter list and the older `five_hour`/`seven_day` objects and skips anything else rather than inventing numbers. The quota appears on the Claude Code account card, in the owner-only aggregate `GET /plugins/dsh-grok-build/oauth/usage` (new `claude` share), on the new owner-only `GET /plugins/dsh-grok-build/claude/usage` route, and in the composer status-bar pill while a `claude-code-oauth` model is selected. No token, account id or raw vendor body is returned or logged. Signing in, switching, removing or importing a Claude account clears the cached quota.
+
+### Changed
+
+- The read-only Codex quota display (`codexUsage`) now starts **on**; the other capability switches still start off. A profile that saved `codexUsage: false` keeps it off.
+- Account cards treat Codex, Kimi Code and Claude Code quota the same way: each shows loading, the server's error message, or its windows, and reloads when you switch the active account. Before, the Kimi card hid its errors, and no card refreshed its quota after an account switch until the page was reloaded. The loading and error texts no longer name Codex.
+
 ## v0.9.0 - 2026-12-17
 
 ### Removed
