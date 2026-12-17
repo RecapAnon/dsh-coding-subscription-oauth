@@ -8,52 +8,107 @@ vi.mock("../src/client/api.ts", async (importOriginal) => ({
 	jsonRequest: mocks.request,
 }));
 
-import { parseUsage } from "../src/client/parsers.ts";
-import { useProviderUsage } from "../src/client/useProviderUsage.ts";
+import { SUBSCRIPTION_USAGE_PATH } from "../src/client/constants.ts";
+import type { CodingOAuthStatus } from "../src/client/types.ts";
+import {
+	anyUsageProviderSignedIn,
+	subscriptionUsageKey,
+	useSubscriptionUsage,
+} from "../src/client/useSubscriptionUsage.ts";
 
 afterEach(() => {
 	cleanup();
 	mocks.request.mockReset();
 });
 
-function usage(percent: number) {
-	return { rateLimits: [{ id: "session", windows: [{ usedPercent: percent, windowSeconds: 18_000 }] }] };
+/** Aggregate answer with one Claude account at `percent` used. */
+function answer(accountId: string, percent: number) {
+	return {
+		providers: {
+			claude: {
+				supported: true,
+				accounts: [
+					{
+						id: accountId,
+						active: true,
+						usage: { rateLimits: [{ id: "session", windows: [{ usedPercent: percent, windowSeconds: 18_000 }] }] },
+					},
+				],
+			},
+		},
+	};
+}
+
+function sessionPercent(view: { result: { current: ReturnType<typeof useSubscriptionUsage> } }, accountId: string) {
+	return view.result.current.data?.claude?.accounts.find((entry) => entry.id === accountId)?.usage?.rateLimits[0]
+		?.windows[0]?.usedPercent;
 }
 
 interface HookProps {
 	enabled: boolean;
-	account: string | undefined;
+	accountsKey: string;
 }
 
 function renderUsage(initial: HookProps) {
 	return renderHook(
-		({ enabled, account }: HookProps) =>
-			useProviderUsage("/plugins/dsh-grok-build/claude/usage", parseUsage, enabled, account, "unavailable"),
+		({ enabled, accountsKey }: HookProps) => useSubscriptionUsage(enabled, accountsKey, "unavailable"),
 		{ initialProps: initial },
 	);
 }
 
-describe("useProviderUsage", () => {
-	it("stays hidden and silent while disabled", () => {
-		const { result } = renderUsage({ enabled: false, account: undefined });
-		expect(result.current).toEqual({ show: false, usage: undefined, error: undefined, loading: false });
+function claudeStatus(activeAccountId: string, ids: string[]): CodingOAuthStatus {
+	const signedOut = { status: "signed-out" };
+	return {
+		providers: {
+			grok: signedOut,
+			codex: signedOut,
+			kimi: signedOut,
+			claude: {
+				status: "signed-in",
+				activeAccountId,
+				accounts: ids.map((id) => ({ id, expires: 2_000_000_000_000 })),
+			},
+		},
+	} as unknown as CodingOAuthStatus;
+}
+
+describe("useSubscriptionUsage", () => {
+	it("stays idle and silent while no quota provider is signed in", () => {
+		const { result } = renderUsage({ enabled: false, accountsKey: "" });
+		expect(result.current).toEqual({ data: undefined, loading: false, error: undefined });
 		expect(mocks.request).not.toHaveBeenCalled();
 	});
 
-	it("loads quota and reloads it when the active account changes", async () => {
-		mocks.request.mockResolvedValueOnce(usage(10)).mockResolvedValueOnce(usage(70));
-		const view = renderUsage({ enabled: true, account: "acct-a" });
-		await waitFor(() => expect(view.result.current.usage?.rateLimits[0]?.windows[0]?.usedPercent).toBe(10));
+	it("reads every account through the one aggregate route", async () => {
+		mocks.request.mockResolvedValueOnce(answer("acct-a", 10));
+		const view = renderUsage({ enabled: true, accountsKey: "k1" });
+		await waitFor(() => expect(sessionPercent(view, "acct-a")).toBe(10));
+		expect(mocks.request).toHaveBeenCalledWith(SUBSCRIPTION_USAGE_PATH);
+		expect(view.result.current.loading).toBe(false);
+	});
 
-		view.rerender({ enabled: true, account: "acct-b" });
-		// The previous account's numbers are cleared while the new account loads.
-		expect(view.result.current.usage).toBeUndefined();
+	it("reloads when the accounts or the active account change", async () => {
+		mocks.request.mockResolvedValueOnce(answer("acct-a", 10)).mockResolvedValueOnce(answer("acct-a", 70));
+		const view = renderUsage({ enabled: true, accountsKey: "k1" });
+		await waitFor(() => expect(sessionPercent(view, "acct-a")).toBe(10));
+
+		view.rerender({ enabled: true, accountsKey: "k2" });
+		// The previous answer stays visible (it is keyed by account) while reloading.
 		expect(view.result.current.loading).toBe(true);
-		await waitFor(() => expect(view.result.current.usage?.rateLimits[0]?.windows[0]?.usedPercent).toBe(70));
+		expect(sessionPercent(view, "acct-a")).toBe(10);
+		await waitFor(() => expect(sessionPercent(view, "acct-a")).toBe(70));
 		expect(mocks.request).toHaveBeenCalledTimes(2);
 	});
 
-	it("drops a late answer for the previous account", async () => {
+	it("does not reload for a re-render with the same accounts", async () => {
+		mocks.request.mockResolvedValueOnce(answer("acct-a", 10));
+		const view = renderUsage({ enabled: true, accountsKey: "k1" });
+		await waitFor(() => expect(sessionPercent(view, "acct-a")).toBe(10));
+		view.rerender({ enabled: true, accountsKey: "k1" });
+		expect(mocks.request).toHaveBeenCalledTimes(1);
+	});
+
+	it("drops a late answer from before the accounts changed", async () => {
 		let releaseFirst: ((value: unknown) => void) | undefined;
 		mocks.request
 			.mockImplementationOnce(
@@ -62,21 +117,36 @@ describe("useProviderUsage", () => {
 						releaseFirst = resolve;
 					}),
 			)
-			.mockResolvedValueOnce(usage(70));
-		const view = renderUsage({ enabled: true, account: "acct-a" });
-		view.rerender({ enabled: true, account: "acct-b" });
-		await waitFor(() => expect(view.result.current.usage?.rateLimits[0]?.windows[0]?.usedPercent).toBe(70));
-		releaseFirst?.(usage(10));
+			.mockResolvedValueOnce(answer("acct-b", 70));
+		const view = renderUsage({ enabled: true, accountsKey: "k1" });
+		view.rerender({ enabled: true, accountsKey: "k2" });
+		await waitFor(() => expect(sessionPercent(view, "acct-b")).toBe(70));
+		releaseFirst?.(answer("acct-a", 10));
 		await new Promise((resolve) => setTimeout(resolve, 0));
-		expect(view.result.current.usage?.rateLimits[0]?.windows[0]?.usedPercent).toBe(70);
+		expect(sessionPercent(view, "acct-b")).toBe(70);
+		expect(sessionPercent(view, "acct-a")).toBeUndefined();
 	});
 
-	it("shows the server's error message and hides everything again on sign-out", async () => {
-		mocks.request.mockRejectedValueOnce(new Error("Claude Code sign-in needs to be renewed"));
-		const view = renderUsage({ enabled: true, account: "acct-a" });
-		await waitFor(() => expect(view.result.current.error).toBe("Claude Code sign-in needs to be renewed"));
-		expect(view.result.current.show).toBe(true);
-		view.rerender({ enabled: false, account: undefined });
-		expect(view.result.current).toEqual({ show: false, usage: undefined, error: undefined, loading: false });
+	it("reports the server's error and clears everything when signed out", async () => {
+		mocks.request.mockRejectedValueOnce(new Error("request failed"));
+		const view = renderUsage({ enabled: true, accountsKey: "k1" });
+		await waitFor(() => expect(view.result.current.error).toBe("request failed"));
+		view.rerender({ enabled: false, accountsKey: "" });
+		expect(view.result.current).toEqual({ data: undefined, loading: false, error: undefined });
+	});
+});
+
+describe("subscriptionUsageKey", () => {
+	it("changes when the active account switches or an account is added, not when nothing changed", () => {
+		const base = subscriptionUsageKey(claudeStatus("acct-a", ["acct-a", "acct-b"]));
+		expect(subscriptionUsageKey(claudeStatus("acct-a", ["acct-a", "acct-b"]))).toBe(base);
+		expect(subscriptionUsageKey(claudeStatus("acct-b", ["acct-a", "acct-b"]))).not.toBe(base);
+		expect(subscriptionUsageKey(claudeStatus("acct-a", ["acct-a", "acct-b", "acct-c"]))).not.toBe(base);
+		expect(subscriptionUsageKey(claudeStatus("acct-a", ["acct-a"]))).not.toBe(base);
+	});
+
+	it("enables loading only while a quota provider is signed in", () => {
+		expect(anyUsageProviderSignedIn(undefined)).toBe(false);
+		expect(anyUsageProviderSignedIn(claudeStatus("acct-a", ["acct-a"]))).toBe(true);
 	});
 });

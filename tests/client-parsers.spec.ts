@@ -8,6 +8,8 @@ import {
 	parsePreview,
 	parseSettingsTabTarget,
 	parseSources,
+	parseSubscriptionUsage,
+	parseUsage,
 	safeDisplayPath,
 } from "../src/client/parsers.ts";
 
@@ -39,18 +41,94 @@ describe("client parsers", () => {
 		expect(parseCapabilitySettings({})).toEqual(expect.objectContaining({ codexImagesAnyModel: false }));
 	});
 
-	it("parses the Codex quota display as default-on, matching the server schema", () => {
-		expect(parseCapabilitySettings({})).toEqual(expect.objectContaining({ codexUsage: true }));
-		expect(parseCapabilitySettings({ codexUsage: false })).toEqual(expect.objectContaining({ codexUsage: false }));
-		expect(emptyCapabilitySettings().codexUsage).toBe(true);
+	it("ignores the retired codexUsage switch", () => {
+		expect(parseCapabilitySettings({ codexUsage: false })).not.toHaveProperty("codexUsage");
+		expect(emptyCapabilitySettings()).not.toHaveProperty("codexUsage");
+	});
+
+	it("reads Claude extra usage only when it is well formed", () => {
+		const base = { rateLimits: [] };
+		expect(
+			parseUsage({ ...base, extraUsage: { used: "12.34", limit: "50.00", currency: "USD", usedPercent: 25 } }),
+		).toEqual(
+			expect.objectContaining({ extraUsage: { used: "12.34", limit: "50.00", currency: "USD", usedPercent: 25 } }),
+		);
+		expect(parseUsage({ ...base, extraUsage: { used: "3.10", currency: "EUR" } })?.extraUsage).toEqual({
+			used: "3.10",
+			currency: "EUR",
+		});
+		expect(parseUsage(base)).not.toHaveProperty("extraUsage");
+		expect(parseUsage({ ...base, extraUsage: { used: "lots", currency: "USD" } })).not.toHaveProperty("extraUsage");
+		expect(parseUsage({ ...base, extraUsage: { used: "1.00", currency: "dollars" } })).not.toHaveProperty("extraUsage");
+	});
+
+	it("parses every account of every provider from the aggregate usage answer", () => {
+		const parsed = parseSubscriptionUsage({
+			providers: {
+				codex: {
+					supported: true,
+					usage: { rateLimits: [{ id: "codex", windows: [{ usedPercent: 8, windowSeconds: 18_000 }] }] },
+					accounts: [
+						{
+							id: "codex-a",
+							active: true,
+							usage: { rateLimits: [{ id: "codex", windows: [{ usedPercent: 8, windowSeconds: 18_000 }] }] },
+						},
+					],
+				},
+				kimi: {
+					supported: true,
+					accounts: [
+						{
+							id: "kimi-a",
+							active: false,
+							usage: {
+								summary: null,
+								limits: [
+									{ used: 4, limit: 100, remaining: 96, remainingPercent: 96, window: { duration: 5, unit: "hour" } },
+								],
+								extraUsage: null,
+								fetchedAt: 1,
+							},
+						},
+					],
+				},
+				claude: {
+					supported: false,
+					accounts: [
+						{ id: "claude-a", active: true, error: "Claude Code sign-in needs to be renewed" },
+						{ id: "claude-b", active: false, error: "leaked Bearer abc.def" },
+						{ active: true, usage: {} },
+					],
+				},
+				grok: { supported: true, accounts: [] },
+			},
+		});
+		expect(Object.keys(parsed).sort()).toEqual(["claude", "codex", "kimi"]);
+		expect(parsed.codex?.accounts[0]).toMatchObject({ id: "codex-a", active: true });
+		expect(parsed.codex?.usage?.rateLimits[0]?.windows[0]?.usedPercent).toBe(8);
+		// Kimi accounts are read with the Kimi projection parser.
+		expect(parsed.kimi?.accounts[0]?.usage?.rateLimits[0]?.windows[0]).toMatchObject({
+			usedPercent: 4,
+			windowSeconds: 18_000,
+		});
+		expect(parsed.claude).toEqual({
+			supported: false,
+			accounts: [
+				{ id: "claude-a", active: true, error: "Claude Code sign-in needs to be renewed" },
+				// A secret-looking message is not shown, and a row without an id is skipped.
+				{ id: "claude-b", active: false },
+			],
+		});
+		expect(parseSubscriptionUsage(undefined)).toEqual({});
 	});
 
 	it("parses capability snapshots", () => {
-		expect(parseCapabilities({ value: { codexUsage: true, searchResults: 7 }, revision: 3, writable: true })).toEqual(
+		expect(parseCapabilities({ value: { codexSearch: true, searchResults: 7 }, revision: 3, writable: true })).toEqual(
 			expect.objectContaining({
 				revision: 3,
 				writable: true,
-				value: expect.objectContaining({ codexUsage: true, searchResults: 7 }),
+				value: expect.objectContaining({ codexSearch: true, searchResults: 7 }),
 			}),
 		);
 	});

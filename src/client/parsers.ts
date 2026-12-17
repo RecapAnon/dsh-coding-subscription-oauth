@@ -12,6 +12,7 @@ import {
 	SOURCE_REASONS,
 } from "./constants.ts";
 import type {
+	AccountUsageView,
 	CapabilitySettingsView,
 	CapabilitySnapshot,
 	GrokBuildSettingsInjected,
@@ -27,7 +28,10 @@ import type {
 	SourcePreviewAction,
 	SourceReason,
 	SourceStatus,
+	SubscriptionUsageView,
+	UsageExtraView,
 	UsageLimitView,
+	UsageProviderSlug,
 	UsageView,
 	UsageWindowView,
 } from "./types.ts";
@@ -166,7 +170,6 @@ export function emptyCapabilitySettings(): CapabilitySettingsView {
 		codexImages: false,
 		codexImageEdits: false,
 		codexImagesAnyModel: false,
-		codexUsage: true,
 		codexFast: false,
 		grokImagineImage: false,
 		grokImagineVideo: false,
@@ -184,8 +187,6 @@ export function parseCapabilitySettings(value: unknown): CapabilitySettingsView 
 		codexImages: source["codexImages"] === true,
 		codexImageEdits: source["codexImageEdits"] === true,
 		codexImagesAnyModel: source["codexImagesAnyModel"] === true,
-		// The only switch that defaults on, so only an explicit `false` turns it off.
-		codexUsage: source["codexUsage"] !== false,
 		codexFast: source["codexFast"] === true,
 		grokImagineImage: source["grokImagineImage"] === true,
 		grokImagineVideo: source["grokImagineVideo"] === true,
@@ -292,8 +293,10 @@ export function parseUsage(value: unknown): UsageView | undefined {
 		spend === undefined ? undefined : optionalPercent(spend["remainingPercent"] ?? spend["remaining_percent"]);
 	const individualResetsAt =
 		spend === undefined ? undefined : optionalFiniteNumber(spend["resetsAt"] ?? spend["reset_at"]);
+	const extraUsage = parseExtraUsage(payload["extraUsage"]);
 	return {
 		rateLimits,
+		...(extraUsage === undefined ? {} : { extraUsage }),
 		...(credits !== undefined && typeof credits["unlimited"] === "boolean"
 			? { creditsUnlimited: credits["unlimited"] }
 			: {}),
@@ -307,6 +310,66 @@ export function parseUsage(value: unknown): UsageView | undefined {
 		...(resetCredits !== undefined && resetCredits >= 0 && Number.isSafeInteger(resetCredits) ? { resetCredits } : {}),
 		...(fetchedAt === undefined ? {} : { fetchedAt }),
 	};
+}
+
+const DECIMAL_AMOUNT = /^\d{1,12}(?:\.\d{1,4})?$/u;
+
+/** Claude extra usage (`{ used, limit?, currency, usedPercent? }`); anything malformed is dropped. */
+function parseExtraUsage(value: unknown): UsageExtraView | undefined {
+	if (!isRecord(value)) return undefined;
+	const used = optionalString(value["used"]);
+	const currency = optionalString(value["currency"]);
+	if (used === undefined || !DECIMAL_AMOUNT.test(used) || currency === undefined || !/^[A-Z]{3}$/u.test(currency)) {
+		return undefined;
+	}
+	const limit = optionalString(value["limit"]);
+	const usedPercent = optionalPercent(value["usedPercent"]);
+	return {
+		used,
+		currency,
+		...(limit === undefined || !DECIMAL_AMOUNT.test(limit) ? {} : { limit }),
+		...(usedPercent === undefined ? {} : { usedPercent }),
+	};
+}
+
+const USAGE_PROVIDERS: readonly UsageProviderSlug[] = ["codex", "kimi", "claude"];
+
+function parseProviderProjection(slug: UsageProviderSlug, value: unknown): UsageView | undefined {
+	if (!isRecord(value)) return undefined;
+	return slug === "kimi" ? parseKimiUsageView(value) : parseUsage(value);
+}
+
+/**
+ * Admit `GET /oauth/usage`: per provider, the active account's quota plus every
+ * stored account's quota or error. A share without `accounts` (older server)
+ * yields an empty account list rather than guessing which account it belongs to.
+ */
+export function parseSubscriptionUsage(value: unknown): SubscriptionUsageView {
+	const providers = isRecord(value) && isRecord(value["providers"]) ? value["providers"] : {};
+	const result: SubscriptionUsageView = {};
+	for (const slug of USAGE_PROVIDERS) {
+		const share = providers[slug];
+		if (!isRecord(share)) continue;
+		const accounts: AccountUsageView[] = [];
+		if (Array.isArray(share["accounts"])) {
+			for (const entry of share["accounts"]) {
+				if (!isRecord(entry)) continue;
+				const id = optionalString(entry["id"]);
+				if (id === undefined) continue;
+				const usage = parseProviderProjection(slug, entry["usage"]);
+				const error = optionalString(entry["error"]);
+				accounts.push({
+					id,
+					active: entry["active"] === true,
+					...(usage === undefined ? {} : { usage }),
+					...(error === undefined || looksSecret(error) ? {} : { error }),
+				});
+			}
+		}
+		const usage = parseProviderProjection(slug, share["usage"]);
+		result[slug] = { supported: share["supported"] === true, ...(usage === undefined ? {} : { usage }), accounts };
+	}
+	return result;
 }
 
 export function parseKimiUsageView(value: unknown): UsageView | undefined {

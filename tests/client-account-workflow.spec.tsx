@@ -13,7 +13,7 @@ const signedIn = { status: "signed-in" as const, provider: "kimi" as const, rout
 	models: ["model-a"], available: ["model-a", "model-b"], selected: ["model-a"], accounts: [{id:"account-a",expires:2_000_000_000_000}], activeAccountId:"account-a" };
 function props(): ProviderCardProps {
 	return { t: (key) => en[key], definition: PROVIDERS.find((item) => item.slug === "kimi")!, providerStatus: signedIn,
-		busy:false,sourcesBusy:false,remote:false,codeInput:"",popupBlocked:false,expanded:true,source:undefined,showUsage:false,usage:undefined,usageError:undefined,usageLoading:false,
+		busy:false,sourcesBusy:false,remote:false,codeInput:"",popupBlocked:false,expanded:true,source:undefined,
 		onSignIn:vi.fn(),onSignOut:vi.fn(),onCancelLogin:vi.fn(),onSubmitCode:vi.fn(),onCodeChange:vi.fn(),onToggleExpanded:vi.fn(),onPreviewSource:vi.fn(),onSaveModels:vi.fn(async () => undefined),onSetDefaultAccount:vi.fn(),onRemoveAccount:vi.fn(async () => true),onRenameAccount:vi.fn(async (): Promise<string | undefined> => undefined),onRetryStatus:vi.fn() };
 }
 it("login initializes model choices; subsequent background refresh preserves edited choices", () => {

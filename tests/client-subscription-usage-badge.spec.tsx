@@ -7,12 +7,13 @@
  * selected model's provider rather than any provider that happens to have data.
  */
 import { createElement } from "react";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import {
 	SUBSCRIPTION_USAGE_PATH,
 	CODEX_USAGE_PATH,
 	KIMI_USAGE_PATH,
+	STATUS_PATH,
 } from "../src/client/constants.ts";
 import { SubscriptionUsageBadge, providerKeyOf } from "../src/client/SubscriptionUsageBadge.tsx";
 
@@ -228,21 +229,15 @@ it("renders the Claude pill from the aggregate while a Claude subscription model
 	});
 	render(createElement(SubscriptionUsageBadge, { currentModel: selectsModel("claude-code-oauth", "claude-opus-5-5") }));
 	const pill = await screen.findByRole("button", { name: /Subscription usage · Claude/u });
-	expect(pill.textContent).toContain("Claude");
-	expect(pill.textContent).toContain("12%");
-	expect(pill.textContent).toContain("79%");
-	expect(pill.textContent).toContain("+1");
+	// Each number says which window it is; countdowns stay in the panel.
+	expect(pill.textContent).toBe("Claude 5h 12% · Wk 79%");
 	expect(pill.textContent).not.toContain("Codex");
 	expect(requested).toEqual([SUBSCRIPTION_USAGE_PATH]);
 
 	pill.click();
-	const panel = await waitFor(() => {
-		const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Subscription usage"]');
-		expect(dialog).not.toBeNull();
-		return dialog!;
-	});
-	expect(panel.textContent).toContain("Weekly · Fable");
-	expect(panel.textContent).toContain("25%");
+	const panel = await openPanel();
+	expect(panel.textContent).toContain("Weekly limit · Fable");
+	expect(panel.textContent).toContain("25% used");
 });
 
 it("shows no Claude pill when the aggregate reports Claude as unsupported", async () => {
@@ -258,4 +253,109 @@ it("shows no Claude pill when the aggregate reports Claude as unsupported", asyn
 	expect(screen.queryByRole("button")).toBeNull();
 	// The Codex share is not shown in Claude's place.
 	expect(document.body.textContent).not.toContain("Codex");
+});
+
+async function openPanel(): Promise<HTMLElement> {
+	return waitFor(() => {
+		const dialog = document.querySelector<HTMLElement>('[role="dialog"][aria-label="Subscription usage"]');
+		expect(dialog).not.toBeNull();
+		return dialog!;
+	});
+}
+
+const NOW_S = Math.floor(Date.now() / 1000);
+
+function claudeAccount(id: string, active: boolean, session: number, weekly: number, extra?: Record<string, unknown>) {
+	return {
+		id,
+		active,
+		usage: {
+			rateLimits: [
+				{ id: "session", windows: [{ usedPercent: session, windowSeconds: 18_000, resetsAt: NOW_S + 2 * 3600 + 14 * 60 - 30 }] },
+				{ id: "weekly_all", windows: [{ usedPercent: weekly, windowSeconds: 604_800, resetsAt: NOW_S + 5 * 86_400 + 17 * 3600 + 30 * 60 }] },
+			],
+			...(extra === undefined ? {} : { extraUsage: extra }),
+			fetchedAt: 1,
+		},
+	};
+}
+
+it("lists every Claude account in the panel while the pill shows the default account", async () => {
+	const requested = stubFetch({
+		[SUBSCRIPTION_USAGE_PATH]: {
+			providers: {
+				claude: {
+					supported: true,
+					usage: claudeAccount("acct-work", true, 12, 79).usage,
+					accounts: [
+						claudeAccount("acct-work", true, 12, 79, { used: "12.34", limit: "50.00", currency: "USD", usedPercent: 25 }),
+						claudeAccount("acct-home", false, 3, 41),
+						{ id: "acct-old", active: false, error: "Claude Code sign-in for this account could not be refreshed; authorize it again" },
+					],
+				},
+			},
+		},
+		[STATUS_PATH]: {
+			providers: {
+				claude: {
+					status: "signed-in",
+					activeAccountId: "acct-work",
+					accounts: [
+						{ id: "acct-work", label: "Work", expires: 1 },
+						{ id: "acct-home", label: "Home", expires: 1 },
+						{ id: "acct-old", expires: 1 },
+					],
+				},
+			},
+		},
+	});
+	render(createElement(SubscriptionUsageBadge, { currentModel: selectsModel("claude-code-oauth", "claude-opus-5-5") }));
+	const pill = await screen.findByRole("button", { name: /Subscription usage · Claude/u });
+	expect(pill.textContent).toBe("Claude 5h 12% · Wk 79%");
+
+	pill.click();
+	await waitFor(() => expect(requested).toContain(STATUS_PATH));
+	const panel = await openPanel();
+	await waitFor(() => expect(panel.querySelector('[data-usage-account="acct-work"]')?.textContent).toContain("Work"));
+	const work = panel.querySelector<HTMLElement>('[data-usage-account="acct-work"]')!;
+	const home = panel.querySelector<HTMLElement>('[data-usage-account="acct-home"]')!;
+	const old = panel.querySelector<HTMLElement>('[data-usage-account="acct-old"]')!;
+
+	expect(work.textContent).toContain("Default");
+	expect(work.textContent).toContain("5-hour limit");
+	expect(work.textContent).toContain("12% used");
+	expect(work.textContent).toContain("Resets in 2h 14m");
+	expect(work.textContent).toContain("Resets in 5d 17h");
+	expect(work.textContent).toContain("Extra usage 12.34 / 50.00 USD");
+
+	expect(home.textContent).toContain("Home");
+	expect(home.textContent).not.toContain("Default");
+	expect(home.textContent).toContain("3% used");
+	expect(home.textContent).toContain("41% used");
+	expect(home.textContent).not.toContain("Extra usage");
+	expect(
+		// The panel measures itself hidden first, so its computed names are empty: match the attribute.
+		home.querySelector('[role="progressbar"][aria-label="Claude Home, 5-hour limit: 3% used"]')?.getAttribute("aria-valuenow"),
+	).toBe("3");
+
+	// No label saved: a numbered fallback, plus that account's own error.
+	expect(old.textContent).toContain("Account 3");
+	expect(old.textContent).toContain("could not be refreshed; authorize it again");
+	expect(within(old).queryAllByRole("progressbar", { hidden: true })).toHaveLength(0);
+});
+
+it("follows the default account in the pill after a switch", async () => {
+	stubFetch({
+		[SUBSCRIPTION_USAGE_PATH]: {
+			providers: {
+				claude: {
+					supported: true,
+					accounts: [claudeAccount("acct-work", false, 12, 79), claudeAccount("acct-home", true, 3, 41)],
+				},
+			},
+		},
+	});
+	render(createElement(SubscriptionUsageBadge, { currentModel: selectsModel("claude-code-oauth", "claude-opus-5-5") }));
+	const pill = await screen.findByRole("button", { name: /Subscription usage · Claude/u });
+	expect(pill.textContent).toBe("Claude 5h 3% · Wk 41%");
 });

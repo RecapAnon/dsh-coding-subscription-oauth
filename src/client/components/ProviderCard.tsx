@@ -4,9 +4,8 @@ import { AccountRename } from "./AccountRename.tsx";
 
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { ACCOUNT_LABEL_MAX_LENGTH, ACCOUNT_LIMIT, SOURCE_REASON_KEY } from "../constants.ts";
-import { methodLabel, orderedLoginMethods, shouldShowPerCardSourceReason, usageWindowLabelKey } from "../display.ts";
-import type { GrokBuildSettingsKey } from "../locales.ts";
-import { formatEpoch, looksSecret, modelFields, usageHasVisibleFields } from "../parsers.ts";
+import { methodLabel, orderedLoginMethods, shouldShowPerCardSourceReason } from "../display.ts";
+import { looksSecret, modelFields } from "../parsers.ts";
 import {
 	bodyStyle,
 	buttonStyle,
@@ -33,21 +32,15 @@ import type {
 	GrokStatus,
 	LoginMethod,
 	ProviderCardDefinition,
+	ProviderQuotaState,
 	ProviderStatus,
 	SourceStatus,
-	UsageView,
 } from "../types.ts";
+import { compactUsageSummary } from "../usage-display.ts";
+import { AccountQuota } from "./AccountQuota.tsx";
 import { Badge } from "./Badge.tsx";
 import { CopyButton } from "./CopyButton.tsx";
-import { ProgressBar } from "./ProgressBar.tsx";
 import { ProviderIcon } from "./ProviderIcons.tsx";
-
-/** Heading of each subscription's quota section. */
-const USAGE_TITLE_KEYS: Partial<Record<ProviderCardDefinition["slug"], GrokBuildSettingsKey>> = {
-	codex: "usageTitle",
-	kimi: "kimiUsageTitle",
-	claude: "claudeUsageTitle",
-};
 
 export interface ProviderCardProps {
 	capabilitiesPanel?: ReactNode;
@@ -62,10 +55,8 @@ export interface ProviderCardProps {
 	popupBlocked: boolean;
 	expanded: boolean;
 	source: SourceStatus | undefined;
-	showUsage: boolean;
-	usage: UsageView | undefined;
-	usageError: string | undefined;
-	usageLoading: boolean;
+	/** Quota of every stored account; absent for a provider that reports none (Grok). */
+	quota?: ProviderQuotaState | undefined;
 	onSignIn: (method: LoginMethod, targetAccountId?: string) => void | Promise<void>;
 	onSignOut: () => void;
 	onCancelLogin: () => void;
@@ -176,10 +167,7 @@ export function ProviderCard({
 	popupBlocked,
 	expanded,
 	source,
-	showUsage,
-	usage,
-	usageError,
-	usageLoading,
+	quota,
 	onSignIn,
 	onSignOut,
 	onCancelLogin,
@@ -281,17 +269,12 @@ export function ProviderCard({
 		return available.filter((id) => id.toLowerCase().includes(query));
 	}, [available, modelFilter]);
 
-	// The parent only turns `showUsage` on for a signed-in subscription that
-	// reports quota, so every provider shows loading, errors, and data alike.
-	const isUsageActive = showUsage && definition.slug !== "grok";
-	// The aggregate bar is only a distinct metric when the vendor reports a spend
-	// / individual limit. Otherwise it duplicated `rateLimits[0]`, which is how the
-	// Kimi card ended up drawing its 5-hour window twice.
-	const individualPercent =
-		usage?.individualRemainingPercent === undefined ? undefined : 100 - usage.individualRemainingPercent;
-	const usagePercent = isUsageActive ? (individualPercent ?? usage?.rateLimits[0]?.windows[0]?.usedPercent) : undefined;
-	const individualResetsAt = formatEpoch(usage?.individualResetsAt);
-	const fetchedAt = formatEpoch(usage?.fetchedAt);
+	const quotaOf = (accountId: string) => quota?.provider?.accounts.find((entry) => entry.id === accountId);
+	// Collapsed summary names each number ("5h 12% · Wk 79%") for the default account.
+	const activeQuotaSummary =
+		quota === undefined || providerStatus.status !== "signed-in"
+			? undefined
+			: compactUsageSummary(quotaOf(providerStatus.activeAccountId)?.usage ?? quota.provider?.usage, t);
 
 	return (
 		<div style={cardStyle} data-unsaved={modelDraftDirty || codeInput !== "" ? "true" : undefined}>
@@ -308,7 +291,7 @@ export function ProviderCard({
 						{providerStatus.status === "signed-in" && !expanded ? (
 							<p style={{ ...hintStyle, marginTop: 4 }}>
 								{t("modelsSummary", { selected: selected.length, total: available.length })}
-								{usagePercent === undefined ? "" : ` · ${t("usageUsedShort", { value: `${String(usagePercent)}%` })}`}
+								{activeQuotaSummary === undefined ? "" : ` · ${activeQuotaSummary}`}
 							</p>
 						) : (
 							<>
@@ -544,6 +527,11 @@ export function ProviderCard({
 			{providerStatus.status === "signed-in" ? (
 				<div style={{ display: "flex", flexDirection: "column", gap: 6 }} data-accounts-list={definition.slug}>
 					<p style={hintStyle}>{t("accountsListHint")}</p>
+					{quota?.error === undefined || quota.provider !== undefined ? null : (
+						<p style={{ ...hintStyle, color: "var(--dsw-alias-state-error-primary)" }} role="alert">
+							{quota.error}
+						</p>
+					)}
 					{providerStatus.accounts.length === 0 ? (
 						<p style={bodyStyle}>{t("accountsEmpty")}</p>
 					) : (
@@ -551,6 +539,7 @@ export function ProviderCard({
 							{providerStatus.accounts.map((account) => {
 								const isActive = account.id === providerStatus.activeAccountId;
 								const title = account.label ?? account.id;
+								const accountQuota = quotaOf(account.id);
 								return (
 									<li
 										key={account.id}
@@ -621,6 +610,17 @@ export function ProviderCard({
 												{t("accountRemove")}
 											</button>
 										</div>
+										{quota === undefined ? null : (
+											<div style={{ flexBasis: "100%", minWidth: 0 }}>
+												<AccountQuota
+													t={t}
+													account={title}
+													usage={accountQuota?.usage}
+													error={accountQuota?.error}
+													loading={quota.loading}
+												/>
+											</div>
+										)}
 									</li>
 								);
 							})}
@@ -798,71 +798,6 @@ export function ProviderCard({
 					{filteredModels.length === 0 ? <p style={hintStyle}>{t("modelFilterPlaceholder")}</p> : null}
 					{grokProviderStatus?.status === "signed-in" && grokProviderStatus.catalogError !== undefined ? (
 						<p style={{ ...bodyStyle, color: "var(--dsw-alias-state-error-primary)" }}>{t("catalogError")}</p>
-					) : null}
-					{isUsageActive ? (
-						<div style={nestedStyle}>
-							<p style={{ ...bodyStyle, color: "var(--dsw-alias-label-primary)" }}>
-								{t(USAGE_TITLE_KEYS[definition.slug] ?? "usageTitle")}
-							</p>
-							{usageError === undefined ? null : (
-								<p style={{ ...bodyStyle, color: "var(--dsw-alias-state-error-primary)" }} role="alert">
-									{usageError}
-								</p>
-							)}
-							{usageLoading && usage === undefined ? (
-								<p style={hintStyle}>{t("usageLoading")}</p>
-							) : usage === undefined || !usageHasVisibleFields(usage) ? (
-								<p style={hintStyle}>{t("usageEmpty")}</p>
-							) : (
-								<>
-									{fetchedAt === undefined ? null : <p style={hintStyle}>{t("usageFetchedAt", { time: fetchedAt })}</p>}
-									{individualPercent === undefined || !isUsageActive ? null : (
-										<ProgressBar
-											value={individualPercent}
-											label={t("usageIndividualLimit")}
-											meta={
-												individualResetsAt === undefined
-													? t("usageUsed", { value: `${String(individualPercent)}%` })
-													: `${t("usageUsed", { value: `${String(individualPercent)}%` })} · ${t("usageResets", { time: individualResetsAt })}`
-											}
-										/>
-									)}
-									{usage.rateLimits.map((limit) => {
-										const named = limit.name;
-										// Codex packs `primary_window` + `secondary_window` into one
-										// limit, so read every window instead of dropping the weekly one.
-										const rows = limit.windows.length === 0 ? [undefined] : limit.windows;
-										return rows.map((window, windowIndex) => {
-											const used = window?.usedPercent;
-											const resetsAt = formatEpoch(window?.resetsAt);
-											const windowLabel = t(usageWindowLabelKey(window?.windowSeconds));
-											const label =
-												named === undefined ? windowLabel : rows.length === 1 ? named : `${named} · ${windowLabel}`;
-											return (
-												<div
-													key={`${limit.id}-${String(windowIndex)}`}
-													style={{ display: "flex", flexDirection: "column", gap: 4 }}
-												>
-													{used === undefined ? (
-														<p style={hintStyle}>{label}</p>
-													) : (
-														<ProgressBar
-															value={used}
-															label={label}
-															meta={
-																resetsAt === undefined
-																	? t("usageUsed", { value: `${String(used)}%` })
-																	: `${t("usageUsed", { value: `${String(used)}%` })} · ${t("usageResets", { time: resetsAt })}`
-															}
-														/>
-													)}
-												</div>
-											);
-										});
-									})}
-								</>
-							)}
-						</div>
 					) : null}
 				</div>
 			) : null}

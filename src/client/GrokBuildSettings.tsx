@@ -14,10 +14,7 @@ import {
 	ACCOUNTS_RENAME_PATH,
 	ACCOUNTS_SET_ACTIVE_PATH,
 	CAPABILITIES_PATH,
-	CLAUDE_USAGE_PATH,
-	CODEX_USAGE_PATH,
 	IMAGINE_CREDENTIAL_PATH,
-	KIMI_USAGE_PATH,
 	LOGIN_CANCEL_PATH,
 	LOGIN_CODE_PATH,
 	LOGIN_PATH,
@@ -38,10 +35,8 @@ import {
 	parseCapabilities,
 	parseCommitAction,
 	parseImagineCredential,
-	parseKimiUsageView,
 	parsePreview,
 	parseSources,
-	parseUsage,
 } from "./parsers.ts";
 import { bodyStyle, compactButtonStyle, errorStyle, pageStyle, panelStyle, titleStyle } from "./styles.ts";
 import type {
@@ -59,7 +54,7 @@ import type {
 	SourcePreview,
 	SourceStatus,
 } from "./types.ts";
-import { useProviderUsage } from "./useProviderUsage.ts";
+import { anyUsageProviderSignedIn, subscriptionUsageKey, useSubscriptionUsage } from "./useSubscriptionUsage.ts";
 
 export type { GrokBuildSettingsInjected, GrokBuildSettingsProps } from "./types.ts";
 
@@ -151,34 +146,10 @@ export function GrokBuildSettings({ t, close, initialTab }: GrokBuildSettingsPro
 		}
 	}, [t]);
 
-	// Quota on each subscription card follows the active account. Codex also
-	// honours its "Show Codex quota" capability switch (on by default).
-	const activeAccountOf = (slug: "codex" | "kimi" | "claude"): string | undefined => {
-		const provider = status?.providers[slug];
-		return provider?.status === "signed-in" ? provider.activeAccountId : undefined;
-	};
-	const codexAccount = activeAccountOf("codex");
-	const kimiAccount = activeAccountOf("kimi");
-	const claudeAccount = activeAccountOf("claude");
-	const codexUsage = useProviderUsage(
-		CODEX_USAGE_PATH,
-		parseUsage,
-		codexAccount !== undefined && capabilities?.value.codexUsage === true,
-		codexAccount,
-		t("usageUnavailable"),
-	);
-	const kimiUsage = useProviderUsage(
-		KIMI_USAGE_PATH,
-		parseKimiUsageView,
-		kimiAccount !== undefined,
-		kimiAccount,
-		t("usageUnavailable"),
-	);
-	const claudeUsage = useProviderUsage(
-		CLAUDE_USAGE_PATH,
-		parseUsage,
-		claudeAccount !== undefined,
-		claudeAccount,
+	// Quota of every stored account, reloaded when an account is added, removed or switched.
+	const subscriptionUsage = useSubscriptionUsage(
+		anyUsageProviderSignedIn(status),
+		subscriptionUsageKey(status),
 		t("usageUnavailable"),
 	);
 
@@ -203,13 +174,6 @@ export function GrokBuildSettings({ t, close, initialTab }: GrokBuildSettingsPro
 		if (!capabilitiesLoaded) void refreshCapabilities();
 		void refreshImagine();
 	}, [activeTab, capabilitiesLoaded, refreshCapabilities, refreshImagine]);
-
-	// Soft-fetch capabilities when Codex is signed in so Accounts can show quota without opening the tab.
-	useEffect(() => {
-		if (capabilitiesLoaded) return;
-		if (status?.providers.codex.status !== "signed-in") return;
-		void refreshCapabilities();
-	}, [capabilitiesLoaded, refreshCapabilities, status?.providers.codex.status]);
 
 	useEffect(() => {
 		previewRef.current = preview;
@@ -584,7 +548,7 @@ export function GrokBuildSettings({ t, close, initialTab }: GrokBuildSettingsPro
 						codeInputs={codeInputs}
 						popupBlocked={popupBlocked}
 						expandedProviders={expandedProviders}
-						usageByProvider={{ codex: codexUsage, kimi: kimiUsage, claude: claudeUsage }}
+						usage={subscriptionUsage}
 						onSignIn={(slug, method, targetAccountId) => signIn(slug, method, targetAccountId)}
 						onSignOut={(slug) => {
 							void signOut(slug);

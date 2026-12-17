@@ -24,7 +24,7 @@ import type {
 	SourcePreview,
 	SourceStatus,
 } from "../types.ts";
-import { HIDDEN_PROVIDER_USAGE, type ProviderUsageState, type UsageProviderSlug } from "../useProviderUsage.ts";
+import { providerQuota, type SubscriptionUsageState } from "../useSubscriptionUsage.ts";
 import { Badge } from "./Badge.tsx";
 import { CliPullPreview } from "./CliPullPreview.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
@@ -53,8 +53,8 @@ export interface AccountsTabProps {
 	codeInputs: Partial<Record<ProviderSlug, string>>;
 	popupBlocked: Partial<Record<ProviderSlug, boolean>>;
 	expandedProviders: Partial<Record<ProviderSlug, boolean>>;
-	/** Quota state per subscription; a provider without an entry shows no quota. */
-	usageByProvider: Partial<Record<UsageProviderSlug, ProviderUsageState>>;
+	/** Quota of every stored Codex, Kimi Code and Claude Code account. */
+	usage: SubscriptionUsageState;
 	onSignIn: (slug: ProviderSlug, method: LoginMethod, targetAccountId?: string) => void | Promise<void>;
 	onSignOut: (slug: ProviderSlug) => void;
 	onCancelLogin: (slug: ProviderSlug) => void;
@@ -97,7 +97,7 @@ export function AccountsTab({
 	codeInputs,
 	popupBlocked,
 	expandedProviders,
-	usageByProvider,
+	usage,
 	onSignIn,
 	onSignOut,
 	onCancelLogin,
@@ -325,10 +325,6 @@ export function AccountsTab({
 				{PROVIDERS.filter((d) => selectedProvider === d.slug).map((definition) => {
 					const providerStatus = status.providers[definition.slug];
 					const expanded = providerStatus.status === "signing-in" || expandedProviders[definition.slug] === true;
-					const usage =
-						definition.slug === "grok"
-							? HIDDEN_PROVIDER_USAGE
-							: (usageByProvider[definition.slug] ?? HIDDEN_PROVIDER_USAGE);
 					return (
 						<Fragment key={definition.slug}>
 							<ProviderCard
@@ -348,10 +344,7 @@ export function AccountsTab({
 								popupBlocked={popupBlocked[definition.slug] === true}
 								expanded={expanded}
 								source={sources?.find((entry) => entry.kind === definition.slug)}
-								showUsage={usage.show}
-								usage={usage.usage}
-								usageError={usage.error}
-								usageLoading={usage.loading}
+								quota={definition.slug === "grok" ? undefined : providerQuota(usage, definition.slug)}
 								onSignIn={(method, targetAccountId) => onSignIn(definition.slug, method, targetAccountId)}
 								onSignOut={() => {
 									onSignOut(definition.slug);

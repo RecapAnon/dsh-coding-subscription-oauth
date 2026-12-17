@@ -2,15 +2,23 @@ import * as primitives from "@deepseek-ai/dsh-client-ui-primitives";
 import { useAnchoredPosition, useDismissOnOutsidePointer } from "@deepseek-ai/dsh-client-ui-primitives";
 import { type ComponentType, type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { type KimiUsage, parseKimiUsage } from "../kimi-usage.ts";
-import { jsonRequest } from "./api.ts";
-import { CODEX_USAGE_PATH, KIMI_USAGE_PATH, SUBSCRIPTION_USAGE_PATH } from "./constants.ts";
+import { isRecord, jsonRequest } from "./api.ts";
+import { CODEX_USAGE_PATH, KIMI_USAGE_PATH, STATUS_PATH, SUBSCRIPTION_USAGE_PATH } from "./constants.ts";
 import { hostIcon } from "./host-icons.ts";
 import type { GrokBuildSettingsKey } from "./locales.ts";
 import { en } from "./locales.ts";
-import { parseUsage } from "./parsers.ts";
-import type { UsageView } from "./types.ts";
+import { parseKimiUsageView, parseSubscriptionUsage, parseUsage } from "./parsers.ts";
+import type { ProviderUsageView, UsageProviderSlug, UsageView } from "./types.ts";
 import { useUsageBadgeMode } from "./usage-badge-preferences.ts";
+import {
+	compactUsageSummary,
+	resetText,
+	type UsageWindowRow,
+	usageNotes,
+	usageWindowLabel,
+	usageWindowRows,
+	usedPercentText,
+} from "./usage-display.ts";
 
 export type IconComponent = ComponentType<{ style?: CSSProperties }>;
 
@@ -36,21 +44,15 @@ export interface SubscriptionUsageBadgeProps {
 	readonly t?: (key: GrokBuildSettingsKey, params?: Record<string, unknown>) => string;
 }
 
-export interface UsageWindowDisplay {
-	kind: "session" | "weekly" | "other";
-	scope?: string | undefined;
-	usedPercent: number;
-	resetsAt?: number | undefined;
-}
-
+/** One stored account in the panel. */
 export interface AccountUsageDisplay {
 	key: string;
-	account?: string | undefined;
-	plan?: string | undefined;
+	/** Account id, used to look up its label; absent for an older server's single answer. */
+	id?: string | undefined;
 	isDefault: boolean;
-	windows: UsageWindowDisplay[];
-	extraLabel?: string | undefined;
-	fetchedAt?: number | undefined;
+	usage?: UsageView | undefined;
+	windows: UsageWindowRow[];
+	error?: string | undefined;
 }
 
 export interface ProviderUsageDisplay {
@@ -59,7 +61,9 @@ export interface ProviderUsageDisplay {
 	accounts: AccountUsageDisplay[];
 }
 
-export type UsageProviderKey = "codex" | "kimi" | "claude";
+export type UsageProviderKey = UsageProviderSlug;
+
+const PROVIDER_NAMES: Record<UsageProviderKey, string> = { codex: "Codex", kimi: "Kimi", claude: "Claude" };
 
 /**
  * Map an LLM route or provider id onto the badge's provider key. The model
@@ -77,47 +81,11 @@ export function providerKeyOf(provider: string | undefined): UsageProviderKey | 
 	return undefined;
 }
 
-export function windowLabel(w: UsageWindowDisplay): string {
-	if (w.resetsAt === undefined) {
-		if (w.scope !== undefined && w.scope !== "") return w.scope;
-		switch (w.kind) {
-			case "session":
-				return "5h";
-			case "weekly":
-				return "Wk";
-			default:
-				return "W";
-		}
-	}
-	const ms = Math.max(0, w.resetsAt * 1000 - Date.now());
-	const minutes = Math.floor(ms / 60_000);
-	const hours = Math.floor(minutes / 60);
-	const days = Math.floor(hours / 24);
-	if (days > 0) return `${days}d${hours % 24}h`;
-	if (hours > 0) return `${hours}h${minutes % 60}m`;
-	return `${Math.max(1, minutes)}m`;
-}
-
-function usedPercent(w: UsageWindowDisplay): number {
-	return Math.round(Math.min(100, Math.max(0, w.usedPercent)));
-}
-
+/** Same warning (75%) and critical (90%) points as the account-card bars and Claude's own meter. */
 export function usageBarColor(percent: number): string {
-	if (percent >= 95) return "var(--dsw-alias-state-error-primary)";
-	if (percent >= 80) return "var(--dsw-alias-state-warn-label)";
+	if (percent >= 90) return "var(--dsw-alias-state-error-primary)";
+	if (percent >= 75) return "var(--dsw-alias-state-warn-label)";
 	return "var(--dsw-alias-state-success-primary)";
-}
-
-export function compactSegment(
-	d: ProviderUsageDisplay,
-	_model?: string,
-	_t: (key: GrokBuildSettingsKey, params?: Record<string, unknown>) => string = fallbackTranslate,
-): string {
-	const account = d.accounts.find((a) => a.isDefault) ?? d.accounts[0];
-	if (!account || account.windows.length === 0) return d.name;
-	const parts = account.windows.slice(0, 2).map((w) => `${windowLabel(w)} ${usedPercent(w)}%`);
-	if (account.windows.length > 2) parts.push(`+${account.windows.length - 2}`);
-	return `${d.name} ${parts.join(" · ")}`;
 }
 
 type ModelSelection = { provider: string; model: string };
@@ -150,63 +118,46 @@ function statsScopeOf(seat: HTMLElement): HTMLElement | null {
 	return seat.parentElement;
 }
 
-/** Project one `UsageView` (this plugin's server shape) into badge windows. */
-function convertUsageViewToWindows(usage: UsageView): UsageWindowDisplay[] {
-	const windows: UsageWindowDisplay[] = [];
-	for (const limit of usage.rateLimits) {
-		for (const w of limit.windows) {
-			if (w.usedPercent === undefined) continue;
-			const isSession = w.windowSeconds !== undefined && w.windowSeconds <= 18_000;
-			const isWeekly = w.windowSeconds !== undefined && w.windowSeconds >= 604_800;
-			windows.push({
-				kind: isSession ? "session" : isWeekly ? "weekly" : "other",
-				scope: limit.name,
-				usedPercent: w.usedPercent,
-				...(w.resetsAt !== undefined ? { resetsAt: w.resetsAt } : {}),
-			});
+/**
+ * Every stored account of one provider. The aggregate route lists them all; a
+ * share without `accounts` (older server) or a per-provider fallback answer
+ * becomes one default account.
+ */
+function accountsOf(share: ProviderUsageView | undefined, fallback: UsageView | undefined): AccountUsageDisplay[] {
+	if (share !== undefined && share.accounts.length > 0) {
+		return share.accounts.map((entry) => ({
+			key: entry.id,
+			id: entry.id,
+			isDefault: entry.active,
+			usage: entry.usage,
+			windows: usageWindowRows(entry.usage),
+			error: entry.error,
+		}));
+	}
+	const usage = share?.usage ?? fallback;
+	return usage === undefined ? [] : [{ key: "default", isDefault: true, usage, windows: usageWindowRows(usage) }];
+}
+
+/** Account labels from the status route: `providers[slug].accounts[].label`. */
+function parseAccountLabels(value: unknown): Map<string, string> {
+	const labels = new Map<string, string>();
+	const providers = isRecord(value) && isRecord(value["providers"]) ? value["providers"] : {};
+	for (const slug of Object.keys(PROVIDER_NAMES)) {
+		const provider = providers[slug];
+		if (!isRecord(provider) || !Array.isArray(provider["accounts"])) continue;
+		for (const account of provider["accounts"]) {
+			if (!isRecord(account) || typeof account["id"] !== "string") continue;
+			const label = account["label"];
+			if (typeof label === "string" && label.length > 0) labels.set(`${slug}:${account["id"]}`, label);
 		}
 	}
-	return windows;
-}
-
-/**
- * The plugin's routes serve already-normalized payloads: `GET /oauth/usage` and
- * `GET /kimi/usage` return the `KimiUsage` projection, while the codex share is
- * the camelCase `CodexUsage` projection `parseUsage` reads directly (the Claude
- * share uses the same camelCase shape). Re-parsing
- * the Kimi projection as the provider's raw `/usages` document (the pre-fix
- * behaviour) dropped every window and hid the badge.
- */
-function codexWindowsOf(raw: unknown): UsageWindowDisplay[] {
-	const usage = parseUsage(raw);
-	return usage === undefined ? [] : convertUsageViewToWindows(usage);
-}
-
-function kimiWindowsOf(raw: unknown): UsageWindowDisplay[] {
-	return convertKimiUsageToWindows(parseKimiUsage(raw));
-}
-
-function convertKimiUsageToWindows(usage: KimiUsage): UsageWindowDisplay[] {
-	const windows: UsageWindowDisplay[] = [];
-	const rows = [...usage.limits, ...(usage.summary ? [usage.summary] : [])];
-	for (const row of rows) {
-		const usedPercent = Math.round(100 - row.remainingPercent);
-		const isSession = row.window?.unit === "hour" && row.window.duration <= 5;
-		const isWeekly = row.window?.unit === "week" || (row.window?.unit === "day" && row.window.duration >= 7);
-		const resetsAt = row.resetAt ? Math.round(Date.parse(row.resetAt) / 1000) : undefined;
-		windows.push({
-			kind: isSession ? "session" : isWeekly ? "weekly" : "other",
-			scope: row.name ?? (isSession ? "5h" : isWeekly ? "Weekly" : undefined),
-			usedPercent,
-			...(resetsAt !== undefined && !Number.isNaN(resetsAt) ? { resetsAt } : {}),
-		});
-	}
-	return windows;
+	return labels;
 }
 
 export function SubscriptionUsageBadge({ currentModel, t }: SubscriptionUsageBadgeProps) {
 	const translate: Translate = t ?? fallbackTranslate;
 	const [displays, setDisplays] = useState<ProviderUsageDisplay[]>([]);
+	const [labels, setLabels] = useState<Map<string, string>>(() => new Map());
 	const [selection, setSelection] = useState<ModelSelection | undefined>(undefined);
 	const displayMode = useUsageBadgeMode();
 	const [open, setOpen] = useState(false);
@@ -223,77 +174,48 @@ export function SubscriptionUsageBadge({ currentModel, t }: SubscriptionUsageBad
 		if (inflightRef.current) return;
 		inflightRef.current = true;
 		try {
-			const res = await jsonRequest<{
-				providers?: {
-					codex?: { supported: boolean; usage?: unknown };
-					kimi?: { supported: boolean; usage?: unknown };
-					claude?: { supported: boolean; usage?: unknown };
-				};
-			}>(SUBSCRIPTION_USAGE_PATH).catch(() => undefined);
+			const raw = await jsonRequest<unknown>(SUBSCRIPTION_USAGE_PATH).catch(() => undefined);
+			if (!mountedRef.current) return;
+			const shares = parseSubscriptionUsage(raw);
 
+			// When the aggregate answers for a provider it is authoritative (a
+			// `supported: false` share means the server had no usable quota). The
+			// per-provider routes stay a fallback for older plugin builds whose
+			// aggregate omits Codex or Kimi; every build that knows Claude quota
+			// also answers it in the aggregate.
+			const codexFallback =
+				shares.codex === undefined
+					? parseUsage(await jsonRequest<unknown>(CODEX_USAGE_PATH).catch(() => undefined))
+					: undefined;
+			const kimiFallback =
+				shares.kimi === undefined
+					? parseKimiUsageView(await jsonRequest<unknown>(KIMI_USAGE_PATH).catch(() => undefined))
+					: undefined;
 			if (!mountedRef.current) return;
 
-			const newDisplays: ProviderUsageDisplay[] = [];
-
-			// 1. Codex. When the aggregate route answers for a provider, it is
-			// authoritative (a `supported: false` share means the server had no
-			// usable quota, not that a second route should be guessed at). The
-			// per-provider route stays a fallback for older plugin builds whose
-			// aggregate omits the provider entirely.
-			const codexShare = res?.providers?.codex;
-			let codexRaw = codexShare?.usage;
-			if (codexShare === undefined) {
-				codexRaw = await jsonRequest<unknown>(CODEX_USAGE_PATH).catch(() => undefined);
+			const next: ProviderUsageDisplay[] = [];
+			for (const [provider, fallback] of [
+				["codex", codexFallback],
+				["kimi", kimiFallback],
+				["claude", undefined],
+			] as const) {
+				const accounts = accountsOf(shares[provider], fallback);
+				if (accounts.some((account) => account.windows.length > 0)) {
+					next.push({ provider, name: PROVIDER_NAMES[provider], accounts });
+				}
 			}
-			const codexWindows = codexWindowsOf(codexRaw);
-			if (codexWindows.length > 0) {
-				newDisplays.push({
-					provider: "codex",
-					name: "Codex",
-					accounts: [{ key: "default", isDefault: true, windows: codexWindows }],
-				});
-			}
-
-			// 2. Kimi
-			const kimiShare = res?.providers?.kimi;
-			let kimiRaw = kimiShare?.usage;
-			if (kimiShare === undefined) {
-				kimiRaw = await jsonRequest<unknown>(KIMI_USAGE_PATH).catch(() => undefined);
-			}
-			const kimiUsage = parseKimiUsage(kimiRaw);
-			const kimiWindows = kimiWindowsOf(kimiUsage);
-			if (kimiWindows.length > 0) {
-				const extra = kimiUsage.extraUsage;
-				const extraLabel = extra
-					? `Booster: ${(extra.balanceCents / 100).toFixed(2)} / ${(extra.totalCents / 100).toFixed(2)} ${extra.currency}`
-					: undefined;
-				newDisplays.push({
-					provider: "kimi",
-					name: "Kimi",
-					accounts: [
-						{ key: "default", isDefault: true, windows: kimiWindows, extraLabel, fetchedAt: kimiUsage.fetchedAt },
-					],
-				});
-			}
-
-			// 3. Claude (same camelCase projection as Codex). Every build that knows
-			// Claude quota also answers it in the aggregate, so there is no
-			// per-provider fallback to try.
-			const claudeWindows = codexWindowsOf(res?.providers?.claude?.usage);
-			if (claudeWindows.length > 0) {
-				newDisplays.push({
-					provider: "claude",
-					name: "Claude",
-					accounts: [{ key: "default", isDefault: true, windows: claudeWindows }],
-				});
-			}
-
-			setDisplays(newDisplays);
+			setDisplays(next);
 		} catch {
 			// Failed poll must not crash badge
 		} finally {
 			inflightRef.current = false;
 		}
+	}, []);
+
+	/** Account names are only needed in the open panel, so they load with it. */
+	const refreshLabels = useCallback(async (): Promise<void> => {
+		const status = await jsonRequest<unknown>(STATUS_PATH).catch(() => undefined);
+		if (mountedRef.current && status !== undefined) setLabels(parseAccountLabels(status));
 	}, []);
 
 	useEffect(() => {
@@ -393,16 +315,28 @@ export function SubscriptionUsageBadge({ currentModel, t }: SubscriptionUsageBad
 	const activeDisplay = displays.find((disp) => disp.provider === targetKey);
 	if (activeDisplay === undefined) return seat;
 
-	const label = compactSegment(activeDisplay, selection?.model, translate);
+	// The pill names each number for the default account ("Claude 5h 12% · Wk 79%");
+	// reset countdowns live in the panel.
+	const defaultAccount = activeDisplay.accounts.find((account) => account.isDefault);
+	const summary = compactUsageSummary(defaultAccount?.usage, translate);
+	const label = summary === undefined ? activeDisplay.name : `${activeDisplay.name} ${summary}`;
 	const title = translate("usageBadgeTitle");
 
 	const toggle = (): void => {
 		const next = !open;
 		setOpen(next);
-		if (next) void refresh();
+		if (next) {
+			void refresh();
+			void refreshLabels();
+		}
 	};
 
+	const accountName = (provider: UsageProviderKey, account: AccountUsageDisplay, index: number): string =>
+		(account.id === undefined ? undefined : labels.get(`${provider}:${account.id}`)) ??
+		translate("usageAccountFallback", { index: index + 1 });
+
 	const orderedDisplays = [activeDisplay, ...displays.filter((disp) => disp !== activeDisplay)];
+	const now = Date.now();
 
 	const pill = (
 		<span ref={rootRef} style={styles.anchor}>
@@ -440,48 +374,61 @@ export function SubscriptionUsageBadge({ currentModel, t }: SubscriptionUsageBad
 										) : null}
 									</span>
 								</div>
-								{disp.accounts.map((account) => (
-									<div key={account.key} style={styles.accountBlock}>
-										<dl style={styles.details}>
-											{account.windows.map((w, windowIndex) => {
-												const percent = usedPercent(w);
-												return (
-													<div
-														key={`${w.kind}-${w.scope ?? "default"}-${String(windowIndex)}`}
-														style={styles.windowItem}
-													>
-														<dt style={styles.dt}>
-															{w.kind === "session"
-																? translate("usageSession")
-																: w.kind === "weekly"
-																	? translate("usageWeekly")
-																	: translate("usageWindow")}
-															{w.scope ? ` · ${w.scope}` : ""}
-														</dt>
-														<dd style={styles.dd}>
-															{percent}%
-															{w.resetsAt !== undefined && <span style={styles.reset}> · {windowLabel(w)}</span>}
-														</dd>
-														<div style={styles.bar} aria-hidden>
-															<div
-																style={{
-																	...styles.barFill,
-																	width: `${percent}%`,
-																	background: usageBarColor(percent),
-																}}
-															/>
-														</div>
-													</div>
-												);
-											})}
-										</dl>
-										{account.extraLabel ? (
-											<div style={{ marginTop: 6, fontSize: 11, color: "var(--dsw-alias-label-tertiary)" }}>
-												{account.extraLabel}
+								{disp.accounts.map((account, accountIndex) => {
+									const name = accountName(disp.provider, account, accountIndex);
+									const notes = account.usage === undefined ? [] : usageNotes(account.usage, translate);
+									return (
+										<div key={account.key} style={styles.accountBlock} data-usage-account={account.id ?? account.key}>
+											<div style={styles.accountRow}>
+												<span style={styles.accountName}>{name}</span>
+												{account.isDefault ? <span style={styles.currentTag}>{translate("accountActive")}</span> : null}
 											</div>
-										) : null}
-									</div>
-								))}
+											<dl style={styles.details}>
+												{account.windows.map((row) => {
+													const window = usageWindowLabel(row, translate);
+													const reset = resetText(row.resetsAt, translate, now);
+													return (
+														<div key={row.key} style={styles.windowItem}>
+															<dt style={styles.dt}>{window}</dt>
+															<dd style={styles.dd}>{usedPercentText(row, translate)}</dd>
+															<div
+																style={styles.bar}
+																role="progressbar"
+																aria-label={translate("usageProgressLabel", {
+																	account: `${disp.name} ${name}`,
+																	window,
+																	value: row.usedPercent,
+																})}
+																aria-valuenow={row.usedPercent}
+																aria-valuemin={0}
+																aria-valuemax={100}
+															>
+																<div
+																	style={{
+																		...styles.barFill,
+																		width: `${String(row.usedPercent)}%`,
+																		background: usageBarColor(row.usedPercent),
+																	}}
+																/>
+															</div>
+															{reset === undefined ? null : (
+																<span style={styles.reset} title={reset.title}>
+																	{reset.text}
+																</span>
+															)}
+														</div>
+													);
+												})}
+											</dl>
+											{notes.map((note) => (
+												<div key={note} style={styles.note}>
+													{note}
+												</div>
+											))}
+											{account.error === undefined ? null : <div style={styles.error}>{account.error}</div>}
+										</div>
+									);
+								})}
 							</section>
 						))}
 					</div>,
@@ -595,12 +542,14 @@ const styles: StyleMap = {
 		background: "var(--dsw-alias-interactive-bg-hover)",
 	},
 	accountBlock: { marginTop: 8 },
+	accountRow: { display: "flex", alignItems: "center", gap: 6, marginBottom: 6 },
+	accountName: { color: "var(--dsw-alias-label-secondary)", minWidth: 0, overflowWrap: "anywhere" },
 	details: { margin: 0, padding: 0 },
 	windowItem: {
 		color: "var(--dsw-alias-label-tertiary)",
 		display: "grid",
 		gridTemplateColumns: "minmax(0, 1fr) max-content",
-		gap: "6px 16px",
+		gap: "4px 16px",
 		marginBottom: 8,
 	},
 	dt: { minWidth: 0, margin: 0, overflowWrap: "anywhere" },
@@ -611,7 +560,9 @@ const styles: StyleMap = {
 		fontVariantNumeric: "tabular-nums",
 		textAlign: "right",
 	},
-	reset: { color: "var(--dsw-alias-label-tertiary)" },
+	reset: { gridColumn: "1 / -1", color: "var(--dsw-alias-label-tertiary)", fontSize: 11 },
+	note: { marginTop: 2, fontSize: 11, color: "var(--dsw-alias-label-tertiary)" },
+	error: { marginTop: 2, fontSize: 11, color: "var(--dsw-alias-state-error-primary)" },
 	bar: {
 		gridColumn: "1 / -1",
 		height: 4,

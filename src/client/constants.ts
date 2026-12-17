@@ -49,7 +49,6 @@ export const SOURCES_CANCEL_PATH = OAUTH_IMPORT_CANCEL_PATH;
 export const CAPABILITIES_PATH = CAPABILITY_SETTINGS_PATH;
 export const CODEX_USAGE_PATH = CORE_CODEX_USAGE_PATH;
 export const KIMI_USAGE_PATH = "/plugins/dsh-grok-build/kimi/usage";
-export const CLAUDE_USAGE_PATH = "/plugins/dsh-grok-build/claude/usage";
 export const SUBSCRIPTION_USAGE_PATH = "/plugins/dsh-grok-build/oauth/usage";
 export const IMAGINE_CREDENTIAL_PATH = IMAGINE_CREDENTIAL_STATUS_PATH;
 export const SEARCH_PROVIDER_PATH = "/plugins/dsh-grok-build/web/search-provider";
@@ -130,7 +129,6 @@ export const CAPABILITY_TOGGLES: readonly {
 		hint: "capCodexImagesAnyModelHint",
 		requiresImages: true,
 	},
-	{ key: "codexUsage", label: "capCodexUsage", hint: "capCodexUsageHint" },
 	{ key: "codexFast", label: "capCodexFast", hint: "capCodexFastHint" },
 	{ key: "grokImagineImage", label: "capGrokImagineImage", hint: "capGrokImagineImageHint" },
 	{ key: "grokImagineVideo", label: "capGrokImagineVideo", hint: "capGrokImagineVideoHint" },

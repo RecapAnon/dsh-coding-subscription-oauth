@@ -23,7 +23,6 @@ export type CapabilityFlagKey =
 	| "codexImages"
 	| "codexImageEdits"
 	| "codexImagesAnyModel"
-	| "codexUsage"
 	| "codexFast"
 	| "grokImagineImage"
 	| "grokImagineVideo";
@@ -161,7 +160,6 @@ export interface CapabilityFlags {
 	codexImages: boolean;
 	codexImageEdits: boolean;
 	codexImagesAnyModel: boolean;
-	codexUsage: boolean;
 	codexFast: boolean;
 	grokImagineImage: boolean;
 	grokImagineVideo: boolean;
@@ -192,8 +190,18 @@ export interface UsageLimitView {
 	windows: UsageWindowView[];
 }
 
+/** Paid usage beyond the plan limits (Claude extra usage), only while it is turned on. */
+export interface UsageExtraView {
+	/** Decimal amount spent this period, e.g. `"12.34"`. */
+	used: string;
+	limit?: string;
+	currency: string;
+	usedPercent?: number;
+}
+
 export interface UsageView {
 	rateLimits: UsageLimitView[];
+	extraUsage?: UsageExtraView;
 	creditsUnlimited?: boolean;
 	creditsBalance?: string;
 	individualLimit?: string;
@@ -204,6 +212,36 @@ export interface UsageView {
 	spendControlReached?: boolean;
 	resetCredits?: number;
 	fetchedAt?: number;
+}
+
+/** Subscriptions that report quota. */
+export type UsageProviderSlug = "codex" | "kimi" | "claude";
+
+/** One stored account's quota, or why it is missing. */
+export interface AccountUsageView {
+	id: string;
+	active: boolean;
+	usage?: UsageView;
+	error?: string;
+}
+
+/** One provider's share of `GET /oauth/usage`. */
+export interface ProviderUsageView {
+	supported: boolean;
+	/** Active account's quota. */
+	usage?: UsageView;
+	/** Every stored account, active and inactive, in stored order. */
+	accounts: AccountUsageView[];
+}
+
+export type SubscriptionUsageView = Partial<Record<UsageProviderSlug, ProviderUsageView>>;
+
+/** What a provider card needs to draw quota on its account rows. */
+export interface ProviderQuotaState {
+	provider: ProviderUsageView | undefined;
+	loading: boolean;
+	/** The aggregate request failed; per-account failures live on each account. */
+	error: string | undefined;
 }
 
 export interface ImagineCredentialView {
